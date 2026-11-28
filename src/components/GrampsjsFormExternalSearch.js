@@ -109,8 +109,8 @@ const EXTERNAL_SEARCH_WEBSITES = [
       '?firstname={{name_given}}&middlename={{name_middle}}&lastname={{name_surname}}&birthyear={{birth_year}}&birthyearfilter=&deathyear={{death_year}}&deathyearfilter=',
   },
   {
-    key: 'genealogieonline',
-    value: 'Genealogie Online',
+    key: 'genealogieonlinenl',
+    value: 'GenealogieOnline.nl',
     websiteCriteria: {
       reqRegistration: false,
       reqSubscription: false,
