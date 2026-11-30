@@ -1,6 +1,8 @@
 import {describe, it, expect} from 'vitest'
 import {
+  DATE_FORMAT_OPTIONS,
   getDateFormat,
+  getDateYear,
   supportsDateFormat,
   toDate,
   withDateFormat,
@@ -29,34 +31,77 @@ describe('toDate', () => {
 })
 
 describe('getDateFormat', () => {
-  it('uses the padded German format by default', () => {
-    expect(getDateFormat({lang: 'de'})).to.equal(6)
-    expect(getDateFormat({lang: 'de_AT'})).to.equal(6)
+  it('uses the German default only when it is available for that locale', () => {
+    const germanOptions = [...DATE_FORMAT_OPTIONS, {format: 6, label: 'German'}]
+    expect(getDateFormat({lang: 'de'}, germanOptions)).to.equal(6)
+    expect(getDateFormat({lang: 'de_AT'}, germanOptions)).to.equal(6)
+    expect(getDateFormat({lang: 'de'}, DATE_FORMAT_OPTIONS)).to.equal(null)
   })
 
   it('respects a saved format or server-default choice', () => {
-    expect(getDateFormat({lang: 'de', dateFormat: 0})).to.equal(0)
-    expect(getDateFormat({lang: 'de', dateFormat: null})).to.equal(null)
+    const options = [
+      ...DATE_FORMAT_OPTIONS,
+      {format: 2, label: 'locale format'},
+    ]
+    expect(getDateFormat({lang: 'de', dateFormat: 2}, options)).to.equal(2)
+    expect(getDateFormat({lang: 'de', dateFormat: null}, options)).to.equal(
+      null
+    )
   })
 
-  it('ignores a saved locale-specific format for unsupported languages', () => {
-    expect(getDateFormat({lang: 'en', dateFormat: 6})).to.equal(null)
-    expect(getDateFormat({lang: 'de_AT', dateFormat: 6})).to.equal(6)
+  it('ignores a saved format not supported by the effective locale', () => {
+    const swedishOptions = [
+      ...DATE_FORMAT_OPTIONS,
+      {format: 3, label: 'locale format'},
+    ]
+    expect(getDateFormat({lang: 'sv', dateFormat: 4}, swedishOptions)).to.equal(
+      null
+    )
+    expect(getDateFormat({lang: 'de', dateFormat: 6}, swedishOptions)).to.equal(
+      null
+    )
   })
 })
 
 describe('supportsDateFormat', () => {
-  it('only allows the extra zero-padded numeric format for German locales', () => {
-    expect(supportsDateFormat(6, 'de')).to.be.true
-    expect(supportsDateFormat(6, 'de_AT')).to.be.true
-    expect(supportsDateFormat(6, 'en')).to.be.false
-    expect(supportsDateFormat(7, 'de')).to.be.false
+  it('validates indices against the provided locale options', () => {
+    const options = [
+      ...DATE_FORMAT_OPTIONS,
+      {format: 1, label: 'locale format'},
+    ]
+    expect(supportsDateFormat(1, options)).to.be.true
+    expect(supportsDateFormat(4, options)).to.be.false
+    expect(supportsDateFormat(7, options)).to.be.false
+  })
+})
+
+describe('getDateYear', () => {
+  it('extracts years from display dates regardless of their position', () => {
+    expect(getDateYear('1946-04-22')).to.equal('1946')
+    expect(getDateYear('22.04.1946')).to.equal('1946')
+    expect(getDateYear('April 22, 1946')).to.equal('1946')
+    expect(getDateYear('no date')).to.equal('')
+  })
+
+  it('prefers the year from a structured Gramps date', () => {
+    expect(getDateYear({dateval: [22, 4, 1946, false]})).to.equal('1946')
+    expect(getDateYear({date: {dateval: [0, 0, 0, false]}})).to.equal('')
+    expect(
+      getDateYear({
+        dateval: [22, 4, 1946, false],
+        date: '22.04.1947',
+      })
+    ).to.equal('1946')
+    expect(getDateYear({date: '22.04.1946'})).to.equal('1946')
   })
 })
 
 describe('withDateFormat', () => {
   it('adds the German format to endpoints with localized date profiles', () => {
-    const format = getDateFormat({lang: 'de'})
+    const format = getDateFormat({lang: 'de'}, [
+      ...DATE_FORMAT_OPTIONS,
+      {format: 6, label: 'German format'},
+    ])
     expect(withDateFormat('/api/people/?profile=all', format, 'de')).to.equal(
       '/api/people/?profile=all&locale=de&date_format=6'
     )

@@ -4,25 +4,13 @@ Date utility functions
 
 export const DATE_FORMAT_API_MIN_VERSION = [3, 26, 0]
 
-export const DATE_FORMAT_OPTIONS = [
-  {format: 0, label: 'YYYY-MM-DD (ISO)'},
-  {format: 1, label: 'Numerical'},
-  {format: 2, label: 'Month Day, Year'},
-  {format: 3, label: 'Mon Day, Year'},
-  {format: 4, label: 'Day Month Year'},
-  {format: 5, label: 'Day Mon Year'},
-  {format: 6, label: 'Numerisch mit führenden Nullen', language: 'de'},
-]
+export const DATE_FORMAT_OPTIONS = [{format: 0, label: 'YYYY-MM-DD (ISO)'}]
 
-export function supportsDateFormat(format, lang = '') {
-  if (!Number.isInteger(format) || format < 0) {
-    return false
-  }
-  const option = DATE_FORMAT_OPTIONS.find(item => item.format === format)
-  return Boolean(
-    option &&
-      (!option.language ||
-        new RegExp(`^${option.language}(?:[_-]|$)`).test(lang))
+export function supportsDateFormat(format, options = DATE_FORMAT_OPTIONS) {
+  return (
+    Number.isInteger(format) &&
+    format >= 0 &&
+    options.some(option => option.format === format)
   )
 }
 
@@ -35,13 +23,29 @@ export function toDate(dateVal) {
   }
 }
 
-export function getDateFormat(settings = {}) {
+export function getDateFormat(settings = {}, options = DATE_FORMAT_OPTIONS) {
   if ('dateFormat' in settings) {
-    return supportsDateFormat(settings.dateFormat, settings.lang)
+    return supportsDateFormat(settings.dateFormat, options)
       ? settings.dateFormat
       : null
   }
-  return /^de(?:[_-]|$)/.test(settings.lang || '') ? 6 : null
+  const defaultFormat = /^de(?:[_-]|$)/.test(settings.lang || '') ? 6 : null
+  return supportsDateFormat(defaultFormat, options) ? defaultFormat : null
+}
+
+export function getDateYear(date) {
+  const dateval = date?.dateval ?? date?.date?.dateval
+  const structuredYear = dateval?.[2]
+  if (Number.isInteger(structuredYear) && structuredYear !== 0) {
+    return `${structuredYear}`
+  }
+
+  const dateString = typeof date === 'string' ? date : date?.date
+  if (typeof dateString !== 'string') {
+    return ''
+  }
+  const match = dateString.match(/(?:^|\D)(\d{4})(?!\d)/)
+  return match?.[1] || ''
 }
 
 export function withDateFormat(endpoint, dateFormat, lang) {

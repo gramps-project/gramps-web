@@ -13,7 +13,9 @@ import {getCurrentTheme} from './theme.js'
 import {apiVersionAtLeast, fireEvent, makeHandle} from './util.js'
 import {
   DATE_FORMAT_API_MIN_VERSION,
+  DATE_FORMAT_OPTIONS,
   getDateFormat,
+  supportsDateFormat,
   withDateFormat,
 } from './date.js'
 import {
@@ -28,7 +30,21 @@ export function getInitialAppState() {
   let activeGetCount = 0
   let activeSaveCount = 0
   let lastSaveSucceeded = true
-  let supportsDateFormat = false
+  let apiSupportsDateFormat = false
+  const dateFormatOptionsByLocale = new Map()
+
+  function isValidDateFormatOptions(options) {
+    return (
+      Array.isArray(options) &&
+      options.length > 0 &&
+      options.every(
+        option =>
+          supportsDateFormat(option?.format, options) &&
+          typeof option.label === 'string'
+      ) &&
+      supportsDateFormat(0, options)
+    )
+  }
 
   // In-memory notification log
   const notifications = []
@@ -320,8 +336,20 @@ export function getInitialAppState() {
     // `background: true` keeps the request out of the progress indicator.
     apiGet: (endpoint, {background = false, ...options} = {}) => {
       const settings = getSettings()
-      const requestEndpoint = supportsDateFormat
-        ? withDateFormat(endpoint, getDateFormat(settings), settings.lang)
+      const requestLocale =
+        new URLSearchParams(endpoint.split('?')[1] || '').get('locale') ??
+        settings.lang ??
+        ''
+      const requestEndpoint = apiSupportsDateFormat
+        ? withDateFormat(
+            endpoint,
+            getDateFormat(
+              settings,
+              dateFormatOptionsByLocale.get(requestLocale) ||
+                DATE_FORMAT_OPTIONS
+            ),
+            settings.lang
+          )
         : endpoint
       if (background) {
         return apiGet(auth, requestEndpoint, options)
@@ -334,10 +362,30 @@ export function getInitialAppState() {
       })
     },
     setApiVersion: version => {
-      supportsDateFormat = apiVersionAtLeast(
+      apiSupportsDateFormat = apiVersionAtLeast(
         {gramps_webapi: {version}},
         ...DATE_FORMAT_API_MIN_VERSION
       )
+    },
+    getDateFormatOptions: locale =>
+      dateFormatOptionsByLocale.get(locale || '') || DATE_FORMAT_OPTIONS,
+    hasDateFormatOptions: locale => dateFormatOptionsByLocale.has(locale || ''),
+    setDateFormatOptions: (locale, options) => {
+      if (!isValidDateFormatOptions(options)) {
+        throw new Error('Invalid date format options')
+      }
+      dateFormatOptionsByLocale.set(locale || '', options)
+    },
+    loadDateFormatOptions: async locale => {
+      const query = locale ? `?locale=${encodeURIComponent(locale)}` : ''
+      const result = await apiGet(auth, `/api/date-formats/${query}`)
+      if ('data' in result) {
+        if (!isValidDateFormatOptions(result.data?.formats)) {
+          return {error: 'Invalid date format options response'}
+        }
+        dateFormatOptionsByLocale.set(locale || '', result.data.formats)
+      }
+      return result
     },
     apiPost: (endpoint, payload, options = {}) => {
       const {saving: isSave = true} = options
