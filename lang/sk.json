@@ -92,7 +92,7 @@
     "Edit user": "Upraviť používateľa",
     "Export user details": "Exportovať údaje o používateľovi",
     "Usage quotas": "Kvóty používania",
-    "Export your family tree": "Exportovať rodostrom",
+    "Export your family tree": "Export vašeho rodostromu",
     "Export your media files": "Exportovať mediálne súbory",
     "Generate a ZIP archive with all media files.": "Vytvoriť archív ZIP so všetkými mediálnymi súbormi.",
     "reset password": "obnoviť heslo",
@@ -551,5 +551,9 @@
     "Changes applied": "Zmeny boli aplikované",
     "These changes can no longer be applied.": "Tieto zmeny už nie je možné aplikovať.",
     "Attach images": "Pripojiť obrázky",
-    "Media files are imported separately, under %s.": "Mediálne súbory sa importujú samostatne pod %s."
+    "Media files are imported separately, under %s.": "Mediálne súbory sa importujú samostatne pod %s.",
+    "Cover image": "Titulný obrázok",
+    "Users merged": "Používatelia boli zlúčení",
+    "Merge into…": "Zlúčiť do…",
+    "User \"%s\" will be deleted. Their linked sign-in methods, access tokens and edit history move to the selected user, who keeps their own calendar link if they have one.": "Používateľ „%s“ bude odstránený. Ich prepojené metódy prihlásenia, prístupové tokeny a história úprav sa presunú k vybranému používateľovi, ktorý si ponechá ich vlastný odkaz na kalendár, ak ho majú."
 }
