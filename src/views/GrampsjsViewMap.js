@@ -1,7 +1,10 @@
 import {html, css} from 'lit'
+import {keyed} from 'lit/directives/keyed.js'
 import {repeat} from 'lit/directives/repeat.js'
+import '@material/web/button/text-button.js'
 
 import {GrampsjsView} from './GrampsjsView.js'
+import '../components/GrampsjsFilterChip.js'
 import '../components/GrampsjsMap.js'
 import '../components/GrampsjsMapPersonLinesLayer.js'
 import '../components/GrampsjsMapPlacesLayer.js'
@@ -17,6 +20,7 @@ import {
 } from '../components/GrampsjsMapSearchbox.js'
 import '../components/GrampsjsMapTimeSlider.js'
 import '../components/GrampsjsPlaceBox.js'
+import '../components/GrampsjsPillToggle.js'
 import '../components/GrampsjsPersonBox.js'
 import '../components/GrampsjsMapTileLayer.js'
 import '../components/GrampsjsMapVectorLayer.js'
@@ -41,10 +45,17 @@ import {
   findPlaceAt,
 } from '../wikidata.ts'
 import {WikidataBuildingsController} from '../wikidataBuildingsController.ts'
-import {countEventTypes, filterPlaces, yearRange} from '../mapFilters.js'
+import {
+  countEventTypes,
+  filterPlaces,
+  matchingEventHandlesByPlace,
+  yearRange,
+} from '../mapFilters.js'
+import {personEventsUrl} from '../personEventFilters.js'
 import {PlaceVectorsController} from '../placeVectorsController.ts'
 
 const EMPTY_ARRAY = []
+const EMPTY_HANDLES = new Set()
 
 const DEFAULT_CENTER = [20, 0]
 const DEFAULT_ZOOM = 2
@@ -75,6 +86,25 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
           white-space: nowrap;
           pointer-events: none;
         }
+
+        .person-scope {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 0 8px;
+          padding: 0 8px;
+          border-radius: 12px;
+          color: var(--md-sys-color-on-surface);
+          background: var(--md-sys-color-surface-container-high);
+          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+          --grampsjs-pill-toggle-margin: 4px 0;
+        }
+
+        .ancestor-status {
+          flex-basis: 100%;
+          padding: 4px 0;
+          font-size: 13px;
+        }
       `,
     ]
   }
@@ -89,6 +119,10 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       _valueSearch: {type: String},
       _searchFilter: {type: String},
       _selection: {type: Object},
+      _ancestorFilter: {attribute: false},
+      _ancestorEventsByPlace: {attribute: false},
+      _placesStatus: {attribute: false},
+      _eventsStatus: {attribute: false},
       _hoveredPlace: {type: String},
       _bounds: {type: Object},
       _year: {type: Number},
@@ -108,6 +142,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     super()
     this._dataPlaces = []
     this._dataEvents = []
+    this._eventsByPlace = new Map()
     this._filteredPlaces = []
     this._dataLayers = []
     const layerSettings = getMapLayerSettings()
@@ -128,6 +163,12 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     // {type: 'wikidata', qid, label, lat, long}, where lat and long are null
     //   for a building that is not loaded
     this._selection = null
+    // Keep the branch while a place or building is open in the details panel.
+    this._ancestorFilter = null
+    this._ancestorEventsByPlace = new Map()
+    this._placesStatus = 'loading'
+    this._eventsStatus = 'loading'
+    this._fitAncestorPlacesPending = false
     // A place the person panel points at while a person is selected.
     this._hoveredPlace = ''
     // Intentionally non-reactive: only read on filter-change events, never
@@ -166,9 +207,11 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._boundPlaceSelected = e => this._handleExternalPlaceSelected(e)
     this._boundPersonSelected = e => this._handleExternalPersonSelected(e)
     this._boundPlaceActive = e => this._handlePlaceActive(e)
+    this._boundLogout = () => this._handleLogout()
     window.addEventListener('map:place-selected', this._boundPlaceSelected)
     window.addEventListener('map:person-selected', this._boundPersonSelected)
     window.addEventListener('map:place-active', this._boundPlaceActive)
+    window.addEventListener('user:loggedout', this._boundLogout)
   }
 
   disconnectedCallback() {
@@ -176,6 +219,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     window.removeEventListener('map:place-selected', this._boundPlaceSelected)
     window.removeEventListener('map:person-selected', this._boundPersonSelected)
     window.removeEventListener('map:place-active', this._boundPlaceActive)
+    window.removeEventListener('user:loggedout', this._boundLogout)
   }
 
   _handleExternalPlaceSelected({detail}) {
@@ -245,6 +289,17 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     return this._selection?.type === 'person' ? this._selection : null
   }
 
+  get _ancestorStatus() {
+    if (!this._ancestorFilter) return null
+    const statuses = [
+      this._ancestorFilter.status,
+      this._placesStatus,
+      this._eventsStatus,
+    ]
+    if (statuses.includes('error')) return 'error'
+    return statuses.includes('loading') ? 'loading' : 'ready'
+  }
+
   // The time filter does not apply while a person is selected.
   get _timeFilterActive() {
     return this._timeFilter && !this._personSelection
@@ -269,6 +324,12 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       lat: obj.profile.lat,
       long: obj.profile.long,
     })
+
+    if (this._ancestorFilter) {
+      return this._dataPlaces
+        .filter(place => this._ancestorEventsByPlace.has(place.handle))
+        .map(toMapPlace)
+    }
 
     const personSelection = this._personSelection
     if (personSelection) {
@@ -350,7 +411,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         .selectedEventTypes="${this._eventTypes}"
         ?filtersSuspended="${Boolean(this._personSelection)}"
         value="${this._valueSearch}"
-        >${this._renderPlaceDetails()}</grampsjs-map-searchbox
+        >${this._renderPersonScope()}
+        ${this._renderPlaceDetails()}</grampsjs-map-searchbox
       >
       <grampsjs-map-time-slider
         min="${this._minYear}"
@@ -361,6 +423,53 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         @timeslider:change="${this._handleTimeSliderChange}"
         .appState="${this.appState}"
       ></grampsjs-map-time-slider>
+    `
+  }
+
+  _renderPersonScope() {
+    const filter = this._ancestorFilter
+    const person = filter?.person ?? this._personSelection?.person
+    if (!person) return ''
+    const status = this._ancestorStatus
+    const personName =
+      personProfileDisplayName(person.profile) || person.gramps_id
+    const message = {
+      loading: 'Loading ancestor places…',
+      error: 'Could not load ancestor places',
+      ready: this._ancestorEventsByPlace.size
+        ? ''
+        : 'No matching ancestor places',
+    }[status]
+    return html`
+      <div slot="person-scope" class="person-scope">
+        <grampsjs-pill-toggle
+          .options=${[
+            {value: 'self', label: this._('Person')},
+            {value: 'ancestors', label: this._('Ancestors')},
+          ]}
+          .selected=${filter ? 'ancestors' : 'self'}
+          .ariaLabel=${this._('Filter')}
+          .appState=${this.appState}
+          @pill-toggle:change=${this._handlePersonScopeChange}
+        ></grampsjs-pill-toggle>
+        ${filter
+          ? html`<grampsjs-filter-chip
+              .appState=${this.appState}
+              .label=${this._('Ancestors of %s', personName)}
+              @filter-chip:clear=${this._clearAncestorFilter}
+            ></grampsjs-filter-chip>`
+          : ''}
+        ${message
+          ? html`<div class="ancestor-status">
+              <span role="status">${this._(message)}</span>
+              ${status === 'error'
+                ? html`<md-text-button @click=${this._retryAncestorPlaces}
+                    >${this._('Try again')}</md-text-button
+                  >`
+                : ''}
+            </div>`
+          : ''}
+      </div>
     `
   }
 
@@ -383,13 +492,19 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     if (selection?.type !== 'place') {
       return ''
     }
-    return html`
-      <grampsjs-place-box
-        handle="${selection.handle}"
-        name="${selection.name}"
-        .appState="${this.appState}"
-      ></grampsjs-place-box>
-    `
+    return keyed(
+      selection.handle,
+      html`
+        <grampsjs-place-box
+          handle="${selection.handle}"
+          name="${selection.name}"
+          .eventHandles="${this._ancestorFilter
+            ? this._ancestorEventsByPlace.get(selection.handle) ?? EMPTY_HANDLES
+            : null}"
+          .appState="${this.appState}"
+        ></grampsjs-place-box>
+      `
+    )
   }
 
   _renderPersonBox({person, data, familyEvents}) {
@@ -503,6 +618,20 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._select(null)
   }
 
+  _handleLogout() {
+    this._resetAncestorFilter()
+    this._placesRequest = null
+    this._eventsRequest = null
+    this._dataPlaces = []
+    this._dataEvents = []
+    this._eventsByPlace = new Map()
+    this._filteredPlaces = []
+    this._availableEventTypes = []
+    this._pendingPlace = null
+    this._pendingPerson = null
+    this._handleSearchClear()
+  }
+
   _clearSearchBox() {
     this._searchbox?.clear()
   }
@@ -530,12 +659,70 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
   }
 
   _handlePersonSelected(person) {
+    this._resetAncestorFilter()
     this._activeSearchQuery = ''
     this._valueSearch = personProfileDisplayName(person.profile)
     const selection = {type: 'person', person, data: null, placeHandles: []}
     this._select(selection)
     this._searchbox?.showDetails()
     this._highlightPersonPlaces(selection)
+  }
+
+  _handlePersonScopeChange({detail: {value}}) {
+    if (value === 'self' && this._ancestorFilter) {
+      this._handlePersonSelected(this._ancestorFilter.person)
+    } else if (value === 'ancestors' && this._personSelection) {
+      const {person, data} = this._personSelection
+      this._select(null)
+      this._fitAncestorPlacesPending = true
+      this._loadAncestorPlaces({
+        handle: person.handle,
+        gramps_id: person.gramps_id ?? data?.gramps_id,
+        profile: person.profile ?? data?.profile,
+      })
+    }
+  }
+
+  _resetAncestorFilter() {
+    if (!this._ancestorFilter) return
+    this._ancestorFilter = null
+    this._ancestorEventsByPlace = new Map()
+    this._fitAncestorPlacesPending = false
+  }
+
+  _clearAncestorFilter() {
+    this._resetAncestorFilter()
+    this._clearSearchBox()
+    this._searchbox?.focus()
+  }
+
+  async _loadAncestorPlaces(person) {
+    // Each refresh owns a new filter object. Only that request may fill it.
+    const filter = {person, status: 'loading', eventHandles: EMPTY_HANDLES}
+    this._ancestorFilter = filter
+    this._applyAncestorPlaceFilter()
+    const url = personEventsUrl(person, 'ancestors')
+    const result = url ? await this.appState.apiGet(url) : {}
+    if (this._ancestorFilter !== filter) return
+    this._ancestorFilter = Array.isArray(result.data)
+      ? {
+          ...filter,
+          status: 'ready',
+          eventHandles: new Set(
+            result.data.flatMap(personAndFamilyEventHandles)
+          ),
+        }
+      : {...filter, status: 'error'}
+    this._applyAncestorPlaceFilter()
+  }
+
+  _retryAncestorPlaces() {
+    if (!this._ancestorFilter) return
+    if (this._placesStatus === 'error') this._fetchPlaces()
+    if (this._eventsStatus === 'error') this._fetchEvents()
+    if (this._ancestorFilter.status === 'error') {
+      this._loadAncestorPlaces(this._ancestorFilter.person)
+    }
   }
 
   async _highlightPersonPlaces(selection) {
@@ -878,6 +1065,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._zoom = e.detail.zoom
     // The saved layer settings can have the building layer switched on.
     this._updateWikidataBuildings({immediate: true})
+    this._fitAncestorPlaces()
   }
 
   _handleMoveEnd(e) {
@@ -902,14 +1090,40 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
   }
 
   _applyPlaceFilter() {
-    this._filteredPlaces = filterPlaces(
-      this._dataPlaces,
-      this._eventsByPlace ?? new Map(),
-      {
-        years: yearRange(this._year, this._yearSpan, this._timeFilter),
-        eventTypes: this._eventTypes,
-      }
-    )
+    this._filteredPlaces = filterPlaces(this._dataPlaces, this._eventsByPlace, {
+      years: yearRange(this._year, this._yearSpan, this._timeFilter),
+      eventTypes: this._eventTypes,
+    })
+    this._applyAncestorPlaceFilter()
+  }
+
+  _applyAncestorPlaceFilter() {
+    if (!this._ancestorFilter) return
+    this._ancestorEventsByPlace =
+      this._ancestorStatus === 'ready'
+        ? matchingEventHandlesByPlace(
+            this._dataPlaces.filter(place => this._hasCoords(place)),
+            this._eventsByPlace,
+            {
+              years: yearRange(this._year, this._yearSpan, this._timeFilter),
+              eventTypes: this._eventTypes,
+              eventHandles: this._ancestorFilter.eventHandles,
+            }
+          )
+        : new Map()
+    this._fitAncestorPlaces()
+  }
+
+  _fitAncestorPlaces() {
+    if (
+      !this._fitAncestorPlacesPending ||
+      this._ancestorStatus !== 'ready' ||
+      !this._mapEl?._map
+    ) {
+      return
+    }
+    this._fitAncestorPlacesPending = false
+    this._fitPersonPlaces(this._ancestorEventsByPlace.keys())
   }
 
   firstUpdated() {
@@ -1005,12 +1219,19 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
   }
 
   async _fetchPlaces() {
+    const request = {}
+    this._placesRequest = request
+    this._placesStatus = 'loading'
+    this._applyAncestorPlaceFilter()
     const data = await this._getPlaces()
+    if (request !== this._placesRequest) return
     this.loading = false
     if ('data' in data) {
+      this._placesStatus = 'ready'
       this.error = false
       this._dataPlaces = data.data
       this._applyPlaceFilter()
+      if (this._ancestorFilter) return
       const personPlaceHandles = this._personSelection?.placeHandles ?? []
       if (personPlaceHandles.length) {
         this._fitPersonPlaces(personPlaceHandles)
@@ -1019,17 +1240,25 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         this._mapEl?.jumpTo(center[0], center[1], 6)
       }
     } else if ('error' in data) {
+      this._placesStatus = 'error'
+      this._applyAncestorPlaceFilter()
       this.error = true
       this._errorMessage = data.error
     }
   }
 
   async _fetchEvents() {
+    const request = {}
+    this._eventsRequest = request
+    this._eventsStatus = 'loading'
+    this._applyAncestorPlaceFilter()
     const data = await this.appState.apiGet(
       '/api/events/?keys=date,handle,place,type'
     )
+    if (request !== this._eventsRequest) return
     this.loading = false
     if ('data' in data) {
+      this._eventsStatus = 'ready'
       this.error = false
       this._dataEvents = data.data.filter(event => event.place)
       this._eventsByPlace = new Map()
@@ -1042,6 +1271,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       this._availableEventTypes = countEventTypes(this._dataEvents)
       this._applyPlaceFilter()
     } else if ('error' in data) {
+      this._eventsStatus = 'error'
+      this._applyAncestorPlaceFilter()
       this.error = true
       this._errorMessage = data.error
     }
@@ -1113,6 +1344,9 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   handleUpdateStaleData() {
     this._fetchDataAll()
+    if (this._ancestorFilter) {
+      this._loadAncestorPlaces(this._ancestorFilter.person)
+    }
   }
 }
 

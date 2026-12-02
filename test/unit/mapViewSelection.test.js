@@ -1,4 +1,5 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest'
+import {render} from 'lit'
 
 import {GrampsjsViewMap} from '../../src/views/GrampsjsViewMap.js'
 import {WIKIDATA_LAYER_HANDLE} from '../../src/components/GrampsjsMapWikidataLayer.js'
@@ -11,11 +12,12 @@ const PLACES = [
 
 const PERSON = {
   handle: 'I1',
+  gramps_id: 'I0001',
   profile: {name_given: 'Anna', name_surname: 'Muster'},
 }
 
 const PERSON_DATA = {
-  handle: 'I1',
+  ...PERSON,
   extended: {events: [{place: 'P1'}, {place: 'P3'}, {}]},
 }
 
@@ -505,6 +507,220 @@ describe('map view: persons', () => {
     view.appState.apiGet.mockResolvedValue({data: PERSON_DATA})
     view._handleExternalPersonSelected({detail: {person: PERSON}})
     await vi.waitFor(() => expect(view._selection?.data).to.equal(PERSON_DATA))
+  })
+})
+
+describe('map view: ancestors', () => {
+  const date = year => ({
+    calendar: 0,
+    modifier: 0,
+    quality: 0,
+    dateval: [1, 1, year, false],
+    sortval: 1,
+    text: '',
+  })
+
+  const events = [
+    {handle: 'E1', place: 'P1', type: 'Birth', date: date(1900)},
+    {handle: 'E2', place: 'P2', type: 'Marriage', date: date(1900)},
+    {handle: 'E3', place: 'P2', type: 'Birth', date: date(1830)},
+    {handle: 'E4', place: 'P3', type: 'Birth', date: date(1900)},
+    {handle: 'E5', place: 'P2', type: 'Birth', date: date(1900)},
+  ]
+  const marriage = {event_ref_list: [{ref: 'E2'}]}
+  const branch = [
+    {handle: 'I1', event_ref_list: [{ref: 'E1'}]},
+    {
+      handle: 'I2',
+      event_ref_list: [{ref: 'E3'}],
+      extended: {families: [marriage]},
+    },
+    {
+      handle: 'I3',
+      event_ref_list: [{ref: 'E4'}],
+      extended: {families: [marriage]},
+    },
+  ]
+  const enterAncestors = view =>
+    view._handlePersonScopeChange({detail: {value: 'ancestors'}})
+  const visiblePlaces = view => view._placesForMap.map(place => place.handle)
+
+  async function makeAncestorView() {
+    const result = makeView()
+    const {view} = result
+    await selectLoadedPerson(view)
+    view._placesStatus = 'ready'
+    view.appState.apiGet.mockResolvedValueOnce({data: events})
+    await view._fetchEvents()
+    view.appState.apiGet.mockClear()
+    view.appState.apiGet.mockResolvedValue({data: branch})
+    return result
+  }
+
+  it('switches from the person route to one point per branch place', async () => {
+    const {view, map} = await makeAncestorView()
+    expect(visiblePlaces(view)).to.deep.equal(['P1'])
+
+    const request = deferred()
+    view.appState.apiGet.mockReturnValueOnce(request.promise)
+    enterAncestors(view)
+    expect(view._ancestorStatus).to.equal('loading')
+    expect(visiblePlaces(view)).to.deep.equal([])
+
+    expect(view.appState.apiGet).toHaveBeenCalledTimes(1)
+    const [url] = view.appState.apiGet.mock.calls[0]
+    const params = new URL(url, 'http://localhost').searchParams
+    expect(url).toMatch(/^\/api\/people\/\?/)
+    expect(JSON.parse(params.get('rules'))).to.deep.equal({
+      rules: [
+        {name: 'IsLessThanNthGenerationAncestorOf', values: ['I0001', 100]},
+      ],
+    })
+    expect(params.get('extend')).to.equal('family_list')
+    expect(params.get('keys')).to.equal('handle,event_ref_list,extended')
+
+    request.resolve({data: branch})
+    await flushPromises()
+    expect(visiblePlaces(view)).to.deep.equal(['P1', 'P2'])
+    expect(view._ancestorEventsByPlace.get('P2')).to.deep.equal(
+      new Set(['E2', 'E3'])
+    )
+    expect(map.fitBounds).toHaveBeenCalledWith([
+      [8.7, 49.4],
+      [13.4, 52.5],
+    ])
+
+    view.appState.apiGet.mockResolvedValueOnce({data: PERSON_DATA})
+    view._handlePersonScopeChange({detail: {value: 'self'}})
+    await flushPromises()
+    expect(visiblePlaces(view)).to.deep.equal(['P1'])
+  })
+
+  it('applies each filter to the same event and keeps the branch when opening a marker', async () => {
+    const {view} = await makeAncestorView()
+    enterAncestors(view)
+    await flushPromises()
+    view._handleMapMarkerClicked({detail: {handle: 'P2'}})
+    expect(view._selection.handle).to.equal('P2')
+    expect(visiblePlaces(view)).to.deep.equal(['P1', 'P2'])
+
+    view._year = 1900
+    view._handleFilterChange({detail: {timeFilter: true, yearSpan: 1}})
+    const panel = document.createElement('div')
+    render(view._renderPlaceDetails(), panel)
+    expect(
+      panel.querySelector('grampsjs-place-box').eventHandles
+    ).to.deep.equal(new Set(['E2']))
+
+    view._handleFilterChange({
+      detail: {eventTypes: ['Birth']},
+    })
+    expect(visiblePlaces(view)).to.deep.equal(['P1'])
+    expect(view._ancestorEventsByPlace.get('P2')).to.equal(undefined)
+    expect(view._ancestorEventsByPlace.get('P1')).to.deep.equal(new Set(['E1']))
+
+    view._clearAncestorFilter()
+    expect(view._selection).to.equal(null)
+    expect(view._timeFilterActive).to.equal(true)
+    expect(view._eventTypes).to.deep.equal(['Birth'])
+    expect(visiblePlaces(view)).to.deep.equal(['P1', 'P2'])
+  })
+
+  it('uses a fresh place panel when another branch marker is opened', async () => {
+    const {view} = await makeAncestorView()
+    enterAncestors(view)
+    await flushPromises()
+    const panel = document.createElement('div')
+
+    view._handleMapMarkerClicked({detail: {handle: 'P1'}})
+    render(view._renderPlaceDetails(), panel)
+    const first = panel.querySelector('grampsjs-place-box')
+    expect(first.handle).to.equal('P1')
+
+    view._handleMapMarkerClicked({detail: {handle: 'P2'}})
+    render(view._renderPlaceDetails(), panel)
+    const second = panel.querySelector('grampsjs-place-box')
+    expect(second).not.to.equal(first)
+    expect(second.handle).to.equal('P2')
+    expect(second.eventHandles).to.deep.equal(new Set(['E2', 'E3']))
+  })
+
+  it('ignores a response for a previous start person', async () => {
+    const {view} = await makeAncestorView()
+    const first = deferred()
+    view.appState.apiGet.mockReturnValueOnce(first.promise)
+    enterAncestors(view)
+
+    const nextPerson = {
+      handle: 'I2',
+      gramps_id: 'I0002',
+      profile: {name: 'Sam'},
+    }
+    view.appState.apiGet.mockResolvedValueOnce({
+      data: {...nextPerson, extended: {events: [{place: 'P2'}]}},
+    })
+    view._handlePersonSelected(nextPerson)
+    await flushPromises()
+    view.appState.apiGet.mockResolvedValueOnce({data: [branch[1]]})
+    enterAncestors(view)
+    await flushPromises()
+    expect(visiblePlaces(view)).to.deep.equal(['P2'])
+
+    first.resolve({data: branch})
+    await flushPromises()
+    expect(visiblePlaces(view)).to.deep.equal(['P2'])
+  })
+
+  it.each(['_clearAncestorFilter', '_handleLogout'])(
+    'discards a result that arrives after %s',
+    async clear => {
+      const {view} = await makeAncestorView()
+      const request = deferred()
+      view.appState.apiGet.mockReturnValueOnce(request.promise)
+      enterAncestors(view)
+      view[clear]()
+      request.resolve({data: branch})
+      await flushPromises()
+      expect(view._ancestorFilter).to.equal(null)
+      expect(view._ancestorEventsByPlace.size).to.equal(0)
+      expect(view._selection).to.equal(null)
+    }
+  )
+
+  it('distinguishes a failed lookup from an empty result and can retry', async () => {
+    const {view} = await makeAncestorView()
+    view.appState.apiGet.mockResolvedValueOnce({error: 'Network error'})
+    enterAncestors(view)
+    await flushPromises()
+    expect(view._ancestorStatus).to.equal('error')
+    expect(visiblePlaces(view)).to.deep.equal([])
+
+    view._retryAncestorPlaces()
+    expect(view._ancestorStatus).to.equal('loading')
+    await flushPromises()
+    expect(view._ancestorStatus).to.equal('ready')
+    expect(visiblePlaces(view)).to.deep.equal(['P1', 'P2'])
+
+    view._handleFilterChange({detail: {eventTypes: ['Residence']}})
+    expect(view._ancestorStatus).to.equal('ready')
+    expect(visiblePlaces(view)).to.deep.equal([])
+  })
+
+  it('refreshes branch membership along with the map data after the tree changes', async () => {
+    const {view} = await makeAncestorView()
+    enterAncestors(view)
+    await flushPromises()
+    expect(visiblePlaces(view)).to.deep.equal(['P1', 'P2'])
+    view.appState.apiGet.mockImplementation(async url => {
+      if (url.startsWith('/api/people/?')) return {data: [branch[0]]}
+      if (url.startsWith('/api/events/?')) return {data: events}
+      if (url.startsWith('/api/places/?')) return {data: PLACES}
+      return {data: []}
+    })
+
+    view.handleUpdateStaleData()
+    await flushPromises()
+    expect(visiblePlaces(view)).to.deep.equal(['P1'])
   })
 })
 

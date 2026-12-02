@@ -43,6 +43,29 @@ export function filterPlaces(places, eventsByPlace, {years, eventTypes}) {
   )
 }
 
+// Keep the event handles that justify each marker so the place panel can show
+// the same events under the active ancestor, date and type filters.
+export function matchingEventHandlesByPlace(
+  places,
+  eventsByPlace,
+  {years, eventTypes, eventHandles}
+) {
+  const matches = new Map()
+  const filters = {years, eventTypes: new Set(eventTypes)}
+  for (const {handle} of places) {
+    const handles = new Set(
+      (eventsByPlace.get(handle) ?? [])
+        .filter(
+          event =>
+            eventHandles.has(event.handle) && eventMatches(event, filters)
+        )
+        .map(event => event.handle)
+    )
+    if (handles.size) matches.set(handle, handles)
+  }
+  return matches
+}
+
 // The event types occurring in the events, most frequent first.
 export function countEventTypes(events) {
   const counts = new Map()
