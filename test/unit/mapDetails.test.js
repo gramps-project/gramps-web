@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it} from 'vitest'
 
 import '../../src/components/GrampsjsMapSearchbox.js'
+import '../../src/components/GrampsjsPersonBox.js'
 import '../../src/components/GrampsjsPlaceBox.js'
 
 const appState = {i18n: {lang: 'en', strings: {}}, settings: {}}
@@ -49,34 +50,60 @@ describe('map place details', () => {
       profiles
     )
   })
+})
 
-  it('keeps person controls available when the details panel is closed', async () => {
+describe('person filters on the map', () => {
+  it('clears only the person filter when its chip is clicked', async () => {
     const box = document.createElement('grampsjs-map-searchbox')
-    box.appState = appState
-    const controls = document.createElement('div')
-    controls.slot = 'person-scope'
-    box.append(controls)
+    Object.assign(box, {
+      appState,
+      personFilterLabel: 'Test person',
+      selectedEventTypes: ['Marriage'],
+      timeFilter: true,
+      year: 1850,
+      value: 'Test place',
+    })
+    box.append(document.createElement('div'))
+    document.body.append(box)
+    await box.updateComplete
+    box.showDetails()
+    await box.updateComplete
+
+    const changes = []
+    box.addEventListener('map:filter-change', e => {
+      changes.push(e.detail)
+      box.personFilterLabel = ''
+    })
+    const chips = () => [...box.renderRoot.querySelectorAll('#chips button')]
+    const [personChip] = chips()
+    expect(personChip.textContent).toContain('Test person')
+    personChip.click()
+    await box.updateComplete
+
+    expect(changes).toEqual([{clearPersonFilter: true}])
+    expect(box.renderRoot.getElementById('searchfield').value).toBe(
+      'Test place'
+    )
+    expect(
+      box.renderRoot.getElementById('panel').classList.contains('hidden')
+    ).toBe(false)
+    expect(chips()).toHaveLength(2)
+    expect(chips()[0].textContent).toContain('1800–1900')
+    expect(chips()[1].textContent).toContain('Marriage')
+  })
+
+  it('renders extra person actions beside the usual details link', async () => {
+    const box = document.createElement('grampsjs-person-box')
+    Object.assign(box, {appState, personData: {gramps_id: 'I0001'}})
+    const action = document.createElement('md-text-button')
+    action.slot = 'actions'
+    action.textContent = 'Ancestors'
+    box.append(action)
     document.body.append(box)
     await box.updateComplete
 
-    box.showDetails()
-    await box.updateComplete
-    box._toggleFilters()
-    await box.updateComplete
-    box._toggleFilters()
-    await box.updateComplete
-
-    const slot = box.renderRoot.querySelector('slot[name="person-scope"]')
-    const panel = box.renderRoot.querySelector('#panel')
-    expect(panel.classList.contains('hidden')).toBe(true)
-    expect(panel.contains(slot)).toBe(false)
-    expect(slot.assignedElements()).toEqual([controls])
-    // happy-dom does not signal a slot change when the host's children change.
-    slot.dispatchEvent(new Event('slotchange'))
-    expect(box.hasAttribute('has-person-scope')).toBe(true)
-
-    controls.remove()
-    slot.dispatchEvent(new Event('slotchange'))
-    expect(box.hasAttribute('has-person-scope')).toBe(false)
+    const slot = box.renderRoot.querySelector('slot[name="actions"]')
+    expect(slot.assignedElements()).toEqual([action])
+    expect(slot.nextElementSibling.href).toBe('/person/I0001')
   })
 })

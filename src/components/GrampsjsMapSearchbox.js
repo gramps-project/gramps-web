@@ -52,10 +52,6 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
           gap: 8px;
         }
 
-        :host([has-person-scope]) #container {
-          max-height: calc(100dvh - 160px);
-        }
-
         #searchbar {
           background-color: var(--md-sys-color-surface-container-high);
           border-radius: 9999px;
@@ -65,7 +61,6 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
           align-items: center;
           padding: 0 4px 0 16px;
           height: 48px;
-          flex-shrink: 0;
           gap: 4px;
         }
 
@@ -98,7 +93,6 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
           align-items: center;
           gap: 6px;
           height: 28px;
-          flex-shrink: 0;
           padding: 0 4px;
           overflow-x: auto;
           scrollbar-width: none;
@@ -229,10 +223,6 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
             z-index: 4;
           }
 
-          :host([has-person-scope]) #container {
-            max-height: calc(100dvh - 132px);
-          }
-
           #panel {
             max-height: 50vh;
             transition: max-height 0.25s ease;
@@ -279,9 +269,7 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
       timeFilter: {type: Boolean},
       eventTypes: {type: Array},
       selectedEventTypes: {type: Array},
-      // While a person is selected, the filters do not apply and the filter
-      // button is disabled.
-      filtersSuspended: {type: Boolean},
+      personFilterLabel: {type: String},
       _activeFilter: {type: String},
       _panelState: {type: String},
       _collapsed: {type: Boolean},
@@ -297,7 +285,7 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
     this.timeFilter = false
     this.eventTypes = []
     this.selectedEventTypes = []
-    this.filtersSuspended = false
+    this.personFilterLabel = ''
     this._panelBeforeFilters = PANEL_EMPTY
     this._activeFilter = DEFAULT_SEARCH_FILTER
     this._panelState = PANEL_EMPTY
@@ -334,7 +322,6 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
             <md-icon-button
               aria-label="${this._('Filter')}"
               aria-expanded="${this._panelState === PANEL_FILTERS}"
-              ?disabled="${this.filtersSuspended}"
               @click="${this._toggleFilters}"
             >
               <grampsjs-icon path="${mdiFilterVariant}"></grampsjs-icon>
@@ -343,10 +330,6 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
           </span>
         </div>
 
-        <slot
-          name="person-scope"
-          @slotchange="${this._handlePersonScopeSlotChange}"
-        ></slot>
         ${this._renderChips()}
 
         <div
@@ -412,20 +395,23 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
 
   get _filtersActive() {
     return (
-      !this.filtersSuspended &&
-      ((this.timeFilter && this.year > 0) || this.selectedEventTypes.length > 0)
+      Boolean(this.personFilterLabel) ||
+      (this.timeFilter && this.year > 0) ||
+      this.selectedEventTypes.length > 0
     )
   }
 
   // The row is kept, empty, while the filters panel is open.
   _renderChips() {
-    const active = this._filtersActive
-    if (!active && this._panelState !== PANEL_FILTERS) return ''
-    const types = active ? this.selectedEventTypes : []
+    if (!this._filtersActive && this._panelState !== PANEL_FILTERS) return ''
+    const types = this.selectedEventTypes
     const typeLabels = types.map(type => this._(type))
     return html`
       <div id="chips">
-        ${active && this.timeFilter && this.year > 0
+        ${this.personFilterLabel
+          ? this._renderChip(this.personFilterLabel, {clearPersonFilter: true})
+          : ''}
+        ${this.timeFilter && this.year > 0
           ? this._renderChip(
               `${this.year - this.yearSpan}–${this.year + this.yearSpan}`,
               {timeFilter: false}
@@ -462,9 +448,8 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
     if (this._panelState === PANEL_FILTERS) {
       // Return to the previous panel, unless its details were cleared.
       const hasDetails =
-        this.renderRoot
-          .querySelector('slot:not([name])')
-          ?.assignedElements({flatten: true}).length > 0
+        this.renderRoot.querySelector('slot')?.assignedElements({flatten: true})
+          .length > 0
       this._panelState =
         this._panelBeforeFilters === PANEL_DETAILS && !hasDetails
           ? PANEL_EMPTY
@@ -581,17 +566,10 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
   }
 
   _handleSlotchange(e) {
-    const details = e.target.assignedElements({flatten: true})
-    if (details.length === 0 && this._panelState === PANEL_DETAILS) {
+    const childNodes = e.target.assignedNodes({flatten: true})
+    if (childNodes.length === 0 && this._panelState === PANEL_DETAILS) {
       this._panelState = PANEL_EMPTY
     }
-  }
-
-  _handlePersonScopeSlotChange(e) {
-    this.toggleAttribute(
-      'has-person-scope',
-      e.currentTarget.assignedElements().length > 0
-    )
   }
 
   _handleKeyDown(event) {

@@ -521,9 +521,5 @@
   "Cover image": "Cover image",
   "Merge into…": "Merge into…",
   "User \"%s\" will be deleted. Their linked sign-in methods, access tokens and edit history move to the selected user, who keeps their own calendar link if they have one.": "User \"%s\" will be deleted. Their linked sign-in methods, access tokens and edit history move to the selected user, who keeps their own calendar link if they have one.",
-  "Users merged": "Users merged",
-  "Ancestors of %s": "Ancestors of %s",
-  "Loading ancestor places…": "Loading ancestor places…",
-  "No matching ancestor places": "No matching ancestor places",
-  "Could not load ancestor places": "Could not load ancestor places"
+  "Users merged": "Users merged"
 }

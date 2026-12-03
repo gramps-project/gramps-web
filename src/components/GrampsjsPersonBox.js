@@ -143,6 +143,7 @@ export class GrampsjsPersonBox extends GrampsjsConnectedComponent {
           `
         : ''}
       <div class="right">
+        <slot name="actions"></slot>
         <md-text-button href="/person/${person.gramps_id}"
           >${this._('Show Details')}</md-text-button
         >
