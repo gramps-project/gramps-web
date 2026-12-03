@@ -85,25 +85,25 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
           display: none;
         }
 
-        /* One row of fixed height, so that chips appearing or disappearing
-           do not move the filters panel. Chips that do not fit scroll. */
+        /* Reserve one row while the filters panel is open and empty. */
         #chips {
           display: flex;
-          flex-wrap: nowrap;
+          flex-wrap: wrap;
           align-items: center;
           gap: 6px;
-          height: 28px;
+          min-height: 28px;
           padding: 0 4px;
-          overflow-x: auto;
-          scrollbar-width: none;
-        }
-
-        #chips::-webkit-scrollbar {
-          display: none;
         }
 
         #chips .chip {
           flex: none;
+          max-width: 100%;
+        }
+
+        .chip-label {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
           white-space: nowrap;
         }
 
@@ -161,6 +161,7 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
         }
 
         .chip-close {
+          flex: none;
           font-size: 15px;
           line-height: 1;
           margin-left: 2px;
@@ -436,10 +437,11 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
     return html`
       <button
         class="chip active"
+        title="${label}"
         @click="${() => fireEvent(this, 'map:filter-change', change)}"
       >
-        ${label}
-        <span class="chip-close">&times;</span>
+        <span class="chip-label">${label}</span>
+        <span class="chip-close" aria-hidden="true">&times;</span>
       </button>
     `
   }
