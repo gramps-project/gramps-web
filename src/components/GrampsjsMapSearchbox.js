@@ -100,6 +100,10 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
           max-width: 100%;
         }
 
+        #chips .person-filter {
+          max-width: min(100%, 240px);
+        }
+
         .chip-label {
           min-width: 0;
           overflow: hidden;
@@ -222,6 +226,11 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
             top: 68px;
             width: auto;
             z-index: 4;
+          }
+
+          /* Leave room for the year chip on narrow screens. */
+          #chips .person-filter:not(:only-child) {
+            max-width: min(240px, 64%);
           }
 
           #panel {
@@ -436,7 +445,11 @@ class GrampsjsMapSearchbox extends GrampsjsAppStateMixin(LitElement) {
   _renderChip(label, change) {
     return html`
       <button
-        class="chip active"
+        class="${classMap({
+          chip: true,
+          active: true,
+          'person-filter': change.clearPersonFilter,
+        })}"
         title="${label}"
         @click="${() => fireEvent(this, 'map:filter-change', change)}"
       >

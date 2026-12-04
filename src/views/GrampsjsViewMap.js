@@ -1,7 +1,8 @@
 import {html, css} from 'lit'
 import {keyed} from 'lit/directives/keyed.js'
 import {repeat} from 'lit/directives/repeat.js'
-import '@material/web/button/text-button.js'
+import '@material/web/button/outlined-button.js'
+import {mdiFilterVariant} from '@mdi/js'
 
 import {GrampsjsView} from './GrampsjsView.js'
 import '../components/GrampsjsMap.js'
@@ -420,11 +421,18 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         .appState="${this.appState}"
       >
         ${data && (person.gramps_id || data.gramps_id)
-          ? html`<md-text-button
+          ? html`<md-outlined-button
               slot="actions"
-              @click=${this._handleShowAncestors}
-              >${this._('Ancestors')}</md-text-button
-            >`
+              @click="${this._handleShowAncestors}"
+            >
+              <grampsjs-icon
+                slot="icon"
+                path="${mdiFilterVariant}"
+                color="currentColor"
+                aria-hidden="true"
+              ></grampsjs-icon>
+              ${this._('Ancestors')}
+            </md-outlined-button>`
           : ''}
       </grampsjs-person-box>
     `

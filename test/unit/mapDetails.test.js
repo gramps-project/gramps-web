@@ -77,6 +77,10 @@ describe('person filters on the map', () => {
     const chips = () => [...box.renderRoot.querySelectorAll('#chips button')]
     const [personChip] = chips()
     expect(personChip.textContent).toContain('Test person')
+    expect(personChip.title).toBe('Test person')
+    expect(chips().filter(chip => chip.matches('.person-filter'))).toEqual([
+      personChip,
+    ])
     personChip.click()
     await box.updateComplete
 
@@ -95,7 +99,7 @@ describe('person filters on the map', () => {
   it('renders extra person actions beside the usual details link', async () => {
     const box = document.createElement('grampsjs-person-box')
     Object.assign(box, {appState, personData: {gramps_id: 'I0001'}})
-    const action = document.createElement('md-text-button')
+    const action = document.createElement('md-outlined-button')
     action.slot = 'actions'
     action.textContent = 'Ancestors'
     box.append(action)
