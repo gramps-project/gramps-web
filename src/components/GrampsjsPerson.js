@@ -22,6 +22,7 @@ import './GrampsjsEditGender.js'
 import './GrampsjsPersonRelationship.js'
 import './GrampsjsFormExternalSearch.js'
 import {fireEvent, objectIconPath, menuSelectionHandler} from '../util.js'
+import {getDateYear} from '../date.js'
 
 export class GrampsjsPerson extends GrampsjsObject {
   static get styles() {
@@ -365,12 +366,6 @@ export class GrampsjsPerson extends GrampsjsObject {
   }
 
   _handleExternalSearchClick() {
-    // Helper to extract year from date string (format: "YYYY-MM-DD" or "YYYY")
-    const extractYear = dateStr => {
-      if (!dateStr) return ''
-      const match = dateStr.match(/^\d{4}/)
-      return match ? match[0] : ''
-    }
     const data = {
       name_given: this.data?.profile?.name_given,
       name_surname: this.data?.profile?.name_surname,
@@ -381,8 +376,8 @@ export class GrampsjsPerson extends GrampsjsObject {
         this.data?.profile?.death?.place_name ||
         this.data?.profile?.death?.place ||
         '',
-      birth_year: extractYear(this.data?.profile?.birth?.date),
-      death_year: extractYear(this.data?.profile?.death?.date),
+      birth_year: getDateYear(this.data?.profile?.birth),
+      death_year: getDateYear(this.data?.profile?.death),
     }
     this.dialogContent = html`
       <div>

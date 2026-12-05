@@ -758,7 +758,7 @@ export class GrampsJs extends LitElement {
   }
 
   _loadDbInfo(setReady = true) {
-    this.appState.apiGet('/api/metadata/').then(data => {
+    this.appState.apiGet('/api/metadata/').then(async data => {
       if ('error' in data) {
         if (data.error === 'Network error') {
           this.loadingState = LOADING_STATE_UNAUTHORIZED_NOCONNECTION
@@ -777,6 +777,7 @@ export class GrampsJs extends LitElement {
         return
       }
       if ('data' in data) {
+        this.appState.setApiVersion(data.data.gramps_webapi?.version)
         this._updateAppState({dbInfo: data.data})
         this._checkSearch()
         this._checkApiVersion()
@@ -793,6 +794,16 @@ export class GrampsJs extends LitElement {
           this.setPermissions()
           this.loadingState = LOADING_STATE_NO_TREE
           return
+        }
+        const locale = this.appState.settings.lang || 'en'
+        if (
+          this.appState.dbInfo?.server?.date_formats &&
+          !this.appState.hasDateFormatOptions(locale)
+        ) {
+          const dateFormats = await this.appState.loadDateFormatOptions(locale)
+          if ('error' in dateFormats) {
+            this._showError(dateFormats.error)
+          }
         }
         if (setReady) {
           this._setReady()
