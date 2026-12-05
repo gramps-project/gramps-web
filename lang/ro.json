@@ -222,7 +222,7 @@
   "Password successfully updated": "Parolă actualizată cu succes",
   "E-mail successfully updated": "E-mail actualizat cu succes",
   "Settings successfully imported": "Setări importate cu succes",
-  "Danger Zone": "Zonă de pericol"   
+  "Danger Zone": "Zonă de pericol",
   "Password is required": "Parola este obligatorie",
   "Delete all objects": "Șterge toate obiectele",
   "Clear the family tree by removing all existing objects. Optionally, select specific types of objects for deletion.": "Golește arborele genealogic eliminând toate obiectele existente. Opțional, selectează tipuri specifice de obiecte pentru ștergere.",
@@ -294,7 +294,7 @@
   "Toggle region outlines": "Comută contururile regiunilor",
   "Log out": "Deconectare",
   "in": "în",
-  "DNA matches": "Potriviri ADN"   
+  "DNA matches": "Potriviri ADN",
   "Base Map": "Hartă de bază",
   "Historical Map": "Hartă istorică",
   "To start building your family tree, add yourself as a person or import a family tree file.": "Pentru a începe construirea arborelui genealogic, adăugați-vă ca persoană sau importați un fișier de arbore genealogic.",
