@@ -307,7 +307,7 @@ describe('appState date format requests', () => {
   it('validates formats against an endpoint locale override', async () => {
     localStorage.setItem(
       'grampsjs_settings',
-      JSON.stringify({lang: 'de', dateFormat: 6})
+      JSON.stringify({lang: 'de', dateFormat: 3})
     )
     const fetchMock = vi.fn().mockResolvedValue({
       status: 200,
@@ -318,6 +318,13 @@ describe('appState date format requests', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     const appState = getInitialAppState()
+    appState.setDateFormatOptions(
+      'sv',
+      Array.from({length: 4}, (_, format) => ({
+        format,
+        label: `Swedish format ${format}`,
+      }))
+    )
     appState.setDateFormatOptions('de', [
       ...Array.from({length: 6}, (_, format) => ({
         format,
@@ -345,8 +352,9 @@ describe('appState date format requests', () => {
           Promise.resolve({
             locale: 'sv',
             formats: Array.from({length: 4}, (_, format) => ({
-              format,
-              label: `Format ${format}`,
+              number: format,
+              name: `Format ${format}`,
+              example: `Example ${format}`,
             })),
           }),
         headers: {get: () => null},
@@ -365,6 +373,12 @@ describe('appState date format requests', () => {
     await appState.apiGet('/api/people/')
 
     expect(formatResult.data.formats).toHaveLength(4)
+    expect(appState.getDateFormatOptions('sv')).to.deep.equal([
+      {format: 0, label: 'Format 0', example: 'Example 0'},
+      {format: 1, label: 'Format 1', example: 'Example 1'},
+      {format: 2, label: 'Format 2', example: 'Example 2'},
+      {format: 3, label: 'Format 3', example: 'Example 3'},
+    ])
     expect(fetchMock.mock.calls[0][0]).to.contain(
       '/api/date-formats/?locale=sv'
     )

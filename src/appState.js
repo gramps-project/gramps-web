@@ -15,7 +15,6 @@ import {
   DATE_FORMAT_API_MIN_VERSION,
   DATE_FORMAT_OPTIONS,
   getDateFormat,
-  supportsDateFormat,
   withDateFormat,
 } from './date.js'
 import {
@@ -39,10 +38,11 @@ export function getInitialAppState() {
       options.length > 0 &&
       options.every(
         option =>
-          supportsDateFormat(option?.format, options) &&
+          Number.isInteger(option?.format) &&
+          option.format >= 0 &&
           typeof option.label === 'string'
       ) &&
-      supportsDateFormat(0, options)
+      options.some(option => option.format === 0)
     )
   }
 
@@ -341,14 +341,19 @@ export function getInitialAppState() {
         new URLSearchParams(endpoint.split('?')[1] || '').get('locale') ??
         settings.lang ??
         ''
+      const requestUsesSelectedLocale =
+        requestLocale.replaceAll('-', '_').toLowerCase() ===
+        (settings.lang || '').replaceAll('-', '_').toLowerCase()
       const requestEndpoint = apiSupportsDateFormat
         ? withDateFormat(
             endpoint,
-            getDateFormat(
-              settings,
-              dateFormatOptionsByLocale.get(requestLocale) ||
-                DATE_FORMAT_OPTIONS
-            ),
+            requestUsesSelectedLocale
+              ? getDateFormat(
+                  settings,
+                  dateFormatOptionsByLocale.get(requestLocale) ||
+                    DATE_FORMAT_OPTIONS
+                )
+              : null,
             settings.lang
           )
         : endpoint
@@ -381,10 +386,24 @@ export function getInitialAppState() {
       const query = locale ? `?locale=${encodeURIComponent(locale)}` : ''
       const result = await apiGet(auth, `/api/date-formats/${query}`)
       if ('data' in result) {
-        if (!isValidDateFormatOptions(result.data?.formats)) {
+        const formats = result.data?.formats
+        const options = Array.isArray(formats)
+          ? formats.map(item => ({
+              format: item?.number,
+              label: item?.name,
+              example: item?.example,
+            }))
+          : null
+        if (
+          !isValidDateFormatOptions(options) ||
+          options.some(
+            (option, index) =>
+              option.format !== index || typeof option.example !== 'string'
+          )
+        ) {
           return {error: 'Invalid date format options response'}
         }
-        dateFormatOptionsByLocale.set(locale || '', result.data.formats)
+        dateFormatOptionsByLocale.set(locale || '', options)
       }
       return result
     },

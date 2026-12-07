@@ -296,7 +296,9 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
             <md-select-option
               value="${option.format}"
               ?selected="${dateFormat === option.format}"
-              >${option.label}</md-select-option
+              >${option.label}${option.example
+                ? ` (${option.example})`
+                : ''}</md-select-option
             >
           `
         )}
