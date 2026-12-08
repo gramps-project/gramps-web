@@ -66,15 +66,14 @@ export class GrampsjsViewPeople extends GrampsjsViewObjectsBase {
     const birthDate = row?.profile?.birth?.date
     const deathDate = row?.profile?.death?.date
     const age = row?.profile?.death?.age ?? ''
-    const placeDisplay = this.appState?.settings?.placeDisplay
     return {
       grampsId: row.gramps_id,
       surname: row?.profile?.name_surname,
       given: row?.profile?.name_given,
       birth: birthDate,
-      birthPlace: placeDisplayText(row?.profile?.birth, placeDisplay),
+      birthPlace: placeDisplayText(row?.profile?.birth),
       death: deathDate,
-      deathPlace: placeDisplayText(row?.profile?.death, placeDisplay),
+      deathPlace: placeDisplayText(row?.profile?.death),
       age: birthDate && deathDate && /\d/.test(age) ? age : '',
       change: prettyTimeDiffTimestamp(row.change, this.appState.i18n.lang),
       tags: row?.extended?.tags ?? [],

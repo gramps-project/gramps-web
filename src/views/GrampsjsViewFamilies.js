@@ -89,10 +89,7 @@ export class GrampsjsViewFamilies extends GrampsjsViewObjectsBase {
       }`,
       relationship: row?.profile?.relationship,
       marriageDate: row?.profile?.marriage?.date,
-      marriagePlace: placeDisplayText(
-        row?.profile?.marriage,
-        this.appState?.settings?.placeDisplay
-      ),
+      marriagePlace: placeDisplayText(row?.profile?.marriage),
       children: row?.profile?.children?.length,
       change: prettyTimeDiffTimestamp(row.change, this.appState.i18n.lang),
       tags: row?.extended?.tags ?? [],
