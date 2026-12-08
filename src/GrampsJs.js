@@ -29,6 +29,7 @@ import {
   apiVersionAtLeast,
   isKeyEventInInput,
 } from './util.js'
+import {DATE_FORMATS_ENDPOINT_MIN_VERSION} from './date.js'
 
 import {appStateUpdatePermissions, getInitialAppState} from './appState.js'
 import {HistoryPoller, historyNotifications} from './historyPoller.js'
@@ -795,12 +796,18 @@ export class GrampsJs extends LitElement {
         }
         const locale = this.appState.settings.lang || 'en'
         if (
-          this.appState.dbInfo?.server?.date_formats &&
+          apiVersionAtLeast(
+            this.appState.dbInfo,
+            ...DATE_FORMATS_ENDPOINT_MIN_VERSION
+          ) &&
           !this.appState.hasDateFormatOptions(locale)
         ) {
           const dateFormats = await this.appState.loadDateFormatOptions(locale)
           if ('error' in dateFormats) {
             this._showError(dateFormats.error)
+          } else {
+            // pages may have fetched their data before the formats were known
+            fireEvent(window, 'date-format:changed')
           }
         }
         if (setReady) {

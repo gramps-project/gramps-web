@@ -32,6 +32,7 @@ import {
 import {apiVersionAtLeast, fireEvent} from '../util.js'
 import {
   DATE_FORMAT_API_MIN_VERSION,
+  DATE_FORMATS_ENDPOINT_MIN_VERSION,
   DATE_FORMAT_OPTIONS,
   getDateFormat,
   supportsDateFormat,
@@ -239,13 +240,20 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
     this._fetchDateFormatOptions(key).then(result => {
       if (this.appState.settings.lang !== key || 'error' in result) return
       this.appState.updateSettings({
-        dateFormat: getDateFormat({lang: key}, this._dateFormatOptions),
+        dateFormat: getDateFormat(
+          {lang: key},
+          this.appState.getDateFormatOptions(key)
+        ),
       })
       fireEvent(window, 'date-format:changed')
     })
   }
 
   async _fetchDateFormatOptions(locale) {
+    // metadata not loaded yet: update() will call this again
+    if (!this.appState.dbInfo?.gramps_webapi?.version) {
+      return {data: {formats: DATE_FORMAT_OPTIONS}}
+    }
     const requestId = ++this._dateFormatRequestId
     this._dateFormatLocale = locale
     this._dateFormatOptions = this.appState.getDateFormatOptions(locale)
@@ -254,7 +262,12 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
       return {data: {formats: this._dateFormatOptions}}
     }
 
-    if (!this.appState.dbInfo?.server?.date_formats) {
+    if (
+      !apiVersionAtLeast(
+        this.appState.dbInfo,
+        ...DATE_FORMATS_ENDPOINT_MIN_VERSION
+      )
+    ) {
       this._dateFormatOptions = DATE_FORMAT_OPTIONS
       this.appState.setDateFormatOptions(locale, DATE_FORMAT_OPTIONS)
       return {data: {formats: DATE_FORMAT_OPTIONS}}
@@ -266,7 +279,7 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
 
     this._dateFormatLoading = false
     if ('data' in result) {
-      this._dateFormatOptions = result.data.formats
+      this._dateFormatOptions = this.appState.getDateFormatOptions(locale)
     } else {
       this._dateFormatOptions = DATE_FORMAT_OPTIONS
       this.appState.setDateFormatOptions(locale, DATE_FORMAT_OPTIONS)

@@ -3,6 +3,7 @@ Date utility functions
 */
 
 export const DATE_FORMAT_API_MIN_VERSION = [3, 26, 0]
+export const DATE_FORMATS_ENDPOINT_MIN_VERSION = [3, 27, 0]
 
 export const DATE_FORMAT_OPTIONS = [{format: 0, label: 'YYYY-MM-DD (ISO)'}]
 
