@@ -10,8 +10,10 @@ import {
   apiPutPostDelete,
   Auth,
   createFirstTree,
+  getSettings,
   isTreeMismatch,
   TreeMismatchError,
+  updateSettings,
   updateTaskStatus,
 } from '../../src/api.js'
 
@@ -993,5 +995,22 @@ describe('apiPutPostDelete upload progress', () => {
 
     expect(result.error).toBe('Error 413')
     expect(result.errorDetail.status).toBe(413)
+  })
+})
+
+describe('updateSettings with tree settings', () => {
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('keeps the settings of other trees', () => {
+    localStorage.setItem('access_token', makeFakeJwt({tree: 'A', exp}))
+    updateSettings({homePerson: 'I0001'}, true)
+    localStorage.setItem('access_token', makeFakeJwt({tree: 'B', exp}))
+    updateSettings({homePerson: 'I0002'}, true)
+
+    expect(getSettings().homePerson).toBe('I0002')
+    localStorage.setItem('access_token', makeFakeJwt({tree: 'A', exp}))
+    expect(getSettings().homePerson).toBe('I0001')
   })
 })
