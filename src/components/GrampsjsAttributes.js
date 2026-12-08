@@ -76,7 +76,7 @@ export class GrampsjsAttributes extends GrampsjsEditableList {
   }
 
   _refDetailsContext(obj) {
-    return {title: this._(obj.type), summary: this._rowContent(obj)}
+    return {title: this._('Attribute'), summary: this._rowContent(obj)}
   }
 
   _handleAdd() {
