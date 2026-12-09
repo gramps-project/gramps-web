@@ -23,6 +23,7 @@ import './GrampsjsPersonRelationship.js'
 import './GrampsjsFormExternalSearch.js'
 import {fireEvent, objectIconPath, menuSelectionHandler} from '../util.js'
 import {getDateYear} from '../date.js'
+import {personProfileName} from '../personName.js'
 
 export class GrampsjsPerson extends GrampsjsObject {
   static get styles() {
@@ -464,9 +465,7 @@ export class GrampsjsPerson extends GrampsjsObject {
       }
       const isRelated = !familyEventHandles.has(te.handle)
       const personName = isRelated
-        ? [te.person?.name_given, te.person?.name_surname]
-            .filter(Boolean)
-            .join(' ')
+        ? personProfileName(te.person, {unnamed: ''})
         : ''
       entries.push({
         sortKey: timelineOrder.get(te.handle),

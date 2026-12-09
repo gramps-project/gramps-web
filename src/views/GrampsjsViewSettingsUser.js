@@ -37,6 +37,7 @@ import {
   getDateFormat,
   supportsDateFormat,
 } from '../date.js'
+import {personName} from '../personName.js'
 import {fetchLinkedPeople} from '../userPersonLink.js'
 import {applyScheme, DEFAULT_PRIMARY, DEFAULT_SECONDARY} from '../theme.js'
 import {DEFAULT_TREE_VIEW, TREE_VIEWS} from '../treeDefaults.js'
@@ -148,7 +149,7 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
                   <dt><span>${this._('Person')}</span></dt>
                   <dd>
                     <a href="/person/${this._person.gramps_id}"
-                      >${personDisplayName(this._person)}</a
+                      >${personName(this._person)}</a
                     >
                   </dd>
                 </div>
