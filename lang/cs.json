@@ -554,5 +554,19 @@
     "Cover image": "Titulní obrázek",
     "Merge into…": "Sloučit do…",
     "User \"%s\" will be deleted. Their linked sign-in methods, access tokens and edit history move to the selected user, who keeps their own calendar link if they have one.": "Uživatel „%s“ bude smazán. Jejich propojené metody přihlášení, přístupové tokeny a historie úprav se přesunou k vybranému uživateli, který si ponechá jejich vlastní odkaz na kalendář, pokud ho mají.",
-    "Users merged": "Uživatelé byli sloučeni"
+    "Users merged": "Uživatelé byli sloučeni",
+    "Show in menu": "Zobrazit v menu",
+    "Plugins": "Zásuvné moduly",
+    "Plugins run with your permissions. Load only plugins you trust.": "Zásuvné moduly se spouštějí s vašimi oprávněními. Načítejte pouze zásuvné moduly, kterým důvěřujete.",
+    "Remove %s?": "Odstranit %s?",
+    "It is removed for everyone in this tree.": "Bude odstraněn pro všechny uživatele v tomto stromě.",
+    "Conflicts with %s": "Je v konfliktu s %s",
+    "Withdrawn": "Odebraný zpět",
+    "The information below applies to this child in this family.": "Níže uvedené informace se vztahují k tomuto dítěti v této rodině.",
+    "The information below applies to this media object for this person.": "Níže uvedené informace se vztahují k tomuto mediálnímu objektu pro tuto osobu.",
+    "The information below applies to this media object for this family.": "Níže uvedené informace se vztahují k tomuto mediálnímu objektu pro tuto rodinu.",
+    "The information below applies to this media object for this event.": "Níže uvedené informace se vztahují k tomuto mediálnímu objektu pro tuto událost.",
+    "The information below applies to this media object for this place.": "Níže uvedené informace se vztahují k tomuto mediálnímu objektu pro toto místo.",
+    "The information below applies to this media object for this source.": "Níže uvedené informace se vztahují k tomuto mediálnímu objektu pro tento pramen.",
+    "The information below applies to this media object for this citation.": "Níže uvedené informace se vztahují k tomuto mediálnímu objektu pro tuto citaci."
 }

@@ -117,7 +117,9 @@ export function updateSettings(settings, tree = false) {
   const treeId = getTreeId() || 'unknown'
   const existingSettings = tree ? parsedSettings?.[treeId] : parsedSettings
   const finalSettings = {...existingSettings, ...settings}
-  const data = tree ? {[treeId]: finalSettings} : finalSettings
+  const data = tree
+    ? {...parsedSettings, [treeId]: finalSettings}
+    : finalSettings
   localStorage.setItem(key, JSON.stringify(data))
   fireEvent(window, 'settings:changed')
 }
@@ -211,6 +213,10 @@ export const TREE_CONFIG_PRIMARY_COLOR = 'frontend.primaryColor'
 export const TREE_CONFIG_SECONDARY_COLOR = 'frontend.secondaryColor'
 export const TREE_CONFIG_HOME_PAGE_NOTE = 'frontend.homePageNote'
 export const TREE_CONFIG_HOME_PAGE_IMAGE = 'frontend.homePageImage'
+// the plugins installed in the tree, [{mirror, id, sha, sha256, key, ...}]
+export const TREE_CONFIG_PLUGINS = 'frontend.plugins'
+// the plugin views shown in the main menu, ['<key>/<view>']
+export const TREE_CONFIG_PLUGIN_MENU = 'frontend.pluginMenu'
 
 export function getTreeConfig() {
   try {
@@ -1224,12 +1230,13 @@ export async function apiPutPostDelete(
     requireFresh = false,
     skipAuth = false,
     onUploadProgress = null,
+    headers: extraHeaders = {},
   } = {}
 ) {
   let resJson
   let status
   try {
-    let headers = {}
+    let headers = {...extraHeaders}
     if (!skipAuth) {
       try {
         const accessToken = await auth.getValidAccessToken()

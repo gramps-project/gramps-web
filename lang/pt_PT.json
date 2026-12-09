@@ -556,5 +556,19 @@
     "Cover image": "Imagem de capa",
     "Merge into…": "Unir com…",
     "User \"%s\" will be deleted. Their linked sign-in methods, access tokens and edit history move to the selected user, who keeps their own calendar link if they have one.": "O utilizador «%s» será eliminado. Os métodos de início de sessão associados, símbolos de acesso e histórico de edições serão movidos para o utilizador seleccionado, que manterá a sua própria ligação ao calendário, caso a tenha.",
-    "Users merged": "Utilizadores unidos"
+    "Users merged": "Utilizadores unidos",
+    "Show in menu": "Mostrar no menu",
+    "Plugins": "Extensões",
+    "Plugins run with your permissions. Load only plugins you trust.": "As extensões usam a sua permissão. Use só extensões em que confie.",
+    "Remove %s?": "Remover %s?",
+    "It is removed for everyone in this tree.": "Foi removida para todos nesta árvore.",
+    "Conflicts with %s": "Conflitos com %s",
+    "Withdrawn": "Retirado",
+    "The information below applies to this child in this family.": "A informação abaixo refere-se a esta criança nesta família.",
+    "The information below applies to this media object for this person.": "A informação abaixo aplica-se a esta multimédia deste indivíduo.",
+    "The information below applies to this media object for this family.": "A informação abaixo aplica-se a esta multimédia desta família.",
+    "The information below applies to this media object for this event.": "A informação abaixo aplica-se a esta multimédia deste evento.",
+    "The information below applies to this media object for this place.": "A informação abaixo aplica-se a esta multimédia deste local.",
+    "The information below applies to this media object for this source.": "A informação abaixo aplica-se a esta multimédia desta fonte.",
+    "The information below applies to this media object for this citation.": "A informação abaixo aplica-se a esta multimédia desta citação."
 }

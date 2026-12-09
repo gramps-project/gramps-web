@@ -29,7 +29,7 @@ import {
   TREE_CONFIG_PRIMARY_COLOR,
   TREE_CONFIG_SECONDARY_COLOR,
 } from '../api.js'
-import {apiVersionAtLeast, fireEvent} from '../util.js'
+import {apiVersionAtLeast, fireEvent, personDisplayName} from '../util.js'
 import {
   DATE_FORMAT_API_MIN_VERSION,
   DATE_FORMATS_ENDPOINT_MIN_VERSION,
@@ -37,6 +37,7 @@ import {
   getDateFormat,
   supportsDateFormat,
 } from '../date.js'
+import {fetchLinkedPeople} from '../userPersonLink.js'
 import {applyScheme, DEFAULT_PRIMARY, DEFAULT_SECONDARY} from '../theme.js'
 import {DEFAULT_TREE_VIEW, TREE_VIEWS} from '../treeDefaults.js'
 import {
@@ -90,6 +91,7 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
   static get properties() {
     return {
       _userInfo: {type: Object},
+      _person: {type: Object},
       _translations: {type: Array},
       _langLoading: {type: Boolean},
       _tokenCopied: {type: Boolean},
@@ -103,6 +105,7 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
   constructor() {
     super()
     this._userInfo = {}
+    this._person = null
     this._translations = []
     this._langLoading = false
     this._tokenCopied = false
@@ -139,6 +142,18 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
             <dt><span>${this._('User group')}</span></dt>
             <dd>${this._(userRoles[this._userInfo?.role])}</dd>
           </div>
+          ${this._person
+            ? html`
+                <div>
+                  <dt><span>${this._('Person')}</span></dt>
+                  <dd>
+                    <a href="/person/${this._person.gramps_id}"
+                      >${personDisplayName(this._person)}</a
+                    >
+                  </dd>
+                </div>
+              `
+            : ''}
         </dl>
         <div style="clear: both;"></div>
 
@@ -337,9 +352,6 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
   }
 
   firstUpdated() {
-    if (this.active) {
-      this._fetchOwnUserDetails()
-    }
     this._fetchAuthConfig()
   }
 
@@ -350,6 +362,8 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
       this._fetchDateFormatOptions(locale)
     }
     if (changed.has('active') && this.active) {
+      // the account may have changed elsewhere, e.g. in user management
+      this._fetchOwnUserDetails()
       if (!this._langLoading && this._translations.length === 0) {
         this._fetchDataLang()
       }
@@ -743,6 +757,16 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
     } else {
       this.error = false
       this._userInfo = data.data
+      this._fetchPerson(data.data.person_handle)
+    }
+  }
+
+  // the person in the tree that an owner linked this account to
+  async _fetchPerson(handle) {
+    const people = await fetchLinkedPeople(this.appState, [handle])
+    // a later fetch of the user may have changed the link meanwhile
+    if (handle === this._userInfo?.person_handle) {
+      this._person = people[handle] ?? null
     }
   }
 
