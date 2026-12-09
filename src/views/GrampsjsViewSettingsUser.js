@@ -29,7 +29,7 @@ import {
   TREE_CONFIG_PRIMARY_COLOR,
   TREE_CONFIG_SECONDARY_COLOR,
 } from '../api.js'
-import {apiVersionAtLeast, fireEvent, personDisplayName} from '../util.js'
+import {apiVersionAtLeast, fireEvent} from '../util.js'
 import {
   DATE_FORMAT_API_MIN_VERSION,
   DATE_FORMATS_ENDPOINT_MIN_VERSION,
