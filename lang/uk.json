@@ -42,7 +42,7 @@
     "If you intend to synchronize an existing Gramps database with Gramps Web, use the Gramps XML (.gramps) format instead.": "Якщо ви маєте намір синхронізувати наявну базу даних Gramps з Gramps Web, використовуйте формат Gramps XML (.gramps).",
     "Select at least one object type": "Виберіть хоча б один тип об'єкта",
     "To start using the blog, add a source with tag 'Blog'.": "Щоб почати користуватися блогом, додайте джерело з міткою \"Блог\".",
-    "filter": "фільтр",
+    "filter": "Фільтр",
     "Properties": "Властивості",
     "SMTP port": "SMTP-порт",
     "SMTP user": "Користувач SMTP",

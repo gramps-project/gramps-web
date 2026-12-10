@@ -51,7 +51,7 @@
     "Enter the details for the admin user.": "Insira os detalhes do administrador.",
     "If you intend to synchronize an existing Gramps database with Gramps Web, use the Gramps XML (.gramps) format instead.": "Se pretende sincronizar uma base de dados Gramps existente com o Gramps Web, use antes o formato Gramps XML (.gramps).",
     "Properties": "Propriedades",
-    "filter": "filtro",
+    "filter": "Filtro",
     "Username": "Utilizador",
     "Password": "Senha",
     "login": "iniciar",
