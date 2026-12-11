@@ -1,6 +1,6 @@
 import {html, css} from 'lit'
 
-import {mdiLinkOff, mdiLinkPlus, mdiPlus} from '@mdi/js'
+import {mdiLinkOff, mdiLinkPlus, mdiPencil, mdiPlus} from '@mdi/js'
 
 import '@material/web/button/text-button'
 import '@material/web/iconbutton/icon-button.js'
@@ -9,9 +9,10 @@ import {GrampsjsViewObjectsDetail} from './GrampsjsViewObjectsDetail.js'
 import '../components/GrampsjsNoteContent.js'
 import '../components/GrampsjsFormNoteRef.js'
 import '../components/GrampsjsFormNewNote.js'
+import '../components/GrampsjsFormEditNote.js'
 import '../components/GrampsjsIcon.js'
 import '../components/GrampsjsTooltip.js'
-import {fireEvent, makeHandle} from '../util.js'
+import {fireEvent, makeHandle, toWritableObject} from '../util.js'
 
 export class GrampsjsViewObjectNotes extends GrampsjsViewObjectsDetail {
   static get styles() {
@@ -63,7 +64,7 @@ export class GrampsjsViewObjectNotes extends GrampsjsViewObjectsDetail {
     }
     return `/api/notes/?locale=${
       this.appState.i18n.lang || 'en'
-    }&profile=all&extend=all&formats=html&handles=${this.handles.join(
+    }&profile=all&extend=all&backlinks=true&formats=html&handles=${this.handles.join(
       ','
     )}&format_options=${encodeURIComponent(JSON.stringify(options))}`
   }
@@ -104,7 +105,6 @@ export class GrampsjsViewObjectNotes extends GrampsjsViewObjectsDetail {
             color="var(--mdc-theme-secondary)"
           ></grampsjs-icon>
         </md-icon-button>
-        ${this.dialogContent}
       </div>
     `
   }
@@ -154,11 +154,31 @@ export class GrampsjsViewObjectNotes extends GrampsjsViewObjectsDetail {
             </md-text-button>
           </div>`}
       <div class="note-edit-meta">
+        ${this.edit && obj.gramps_id
+          ? html`
+              <md-icon-button
+                @click="${() => this._handleNoteEditClick(obj)}"
+                id="edit-note-${i}"
+                aria-label="${this._('Edit Note')}"
+              >
+                <grampsjs-icon
+                  path="${mdiPencil}"
+                  class="edit"
+                  color="var(--mdc-theme-secondary)"
+                ></grampsjs-icon>
+              </md-icon-button>
+              <grampsjs-tooltip
+                for="edit-note-${i}"
+                content="${this._('Edit Note')}"
+              ></grampsjs-tooltip>
+            `
+          : ''}
         ${this.edit
           ? html`
               <md-icon-button
                 @click="${() => this._handleNoteRefDel(i)}"
                 id="del-note-${i}"
+                aria-label="${this._('Remove note')}"
               >
                 <grampsjs-icon
                   path="${mdiLinkOff}"
@@ -175,6 +195,60 @@ export class GrampsjsViewObjectNotes extends GrampsjsViewObjectsDetail {
           : ''}
       </div>
     `
+  }
+
+  _handleNoteEditClick(obj) {
+    // backlinks lists the handles of the referencing objects by class
+    const referrers = new Set(Object.values(obj.backlinks ?? {}).flat())
+    this.dialogContent = html`
+      <grampsjs-form-edit-note
+        noReset
+        ?shared="${referrers.size > 1}"
+        @object:save="${this._handleNoteEditSave}"
+        @object:cancel="${this._handleNoteCancel}"
+        .appState="${this.appState}"
+        .data="${toWritableObject(obj)}"
+        dialogTitle="${this._('Edit Note')}"
+      >
+      </grampsjs-form-edit-note>
+    `
+  }
+
+  // The note is saved on its own, not as part of the object being edited.
+  // The dialog stays open until the save succeeded; saving is disabled while
+  // a save is pending, so that an older text never overwrites a newer one.
+  async _handleNoteEditSave(e) {
+    e.preventDefault()
+    e.stopPropagation()
+    const form = e.target
+    const {editor} = form
+    const {data} = e.detail
+    if (form.saving) {
+      return
+    }
+    form.saving = true
+    const res = await this.appState.apiPut(`/api/notes/${data.handle}`, data)
+    form.saving = false
+    if ('error' in res) {
+      fireEvent(this, 'grampsjs:error', {message: res.error})
+      return
+    }
+    // Keep editing if the text changed in the meantime
+    if (editor.data !== data.text) {
+      form.markSaved(data.text)
+      return
+    }
+    editor.discardDraft()
+    this.dialogContent = ''
+    await this._reloadNotes()
+  }
+
+  // Fetch the notes again without showing the loading skeleton
+  async _reloadNotes() {
+    const res = await this.appState.apiGet(this.getUrl())
+    if ('data' in res) {
+      this._arrangeData(res.data)
+    }
   }
 
   _handleNoteRefDel(index) {
