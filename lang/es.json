@@ -550,5 +550,20 @@
     "User \"%s\" will be deleted. Their linked sign-in methods, access tokens and edit history move to the selected user, who keeps their own calendar link if they have one.": "El usuario «%s» será eliminado. Sus métodos de inicio de sesión enlazados, vales de acceso y edición de historial trasladados al usuario seleccionado, el quien mantenga su propio enlace de calendario si tiene uno.",
     "Users merged": "Usuarios fusionados",
     "Show in menu": "Mostrar en el menú",
-    "Plugins": "Complementos"
+    "Plugins": "Complementos",
+    "It is removed for everyone in this tree.": "Está retirado para todos en este árbol.",
+    "Conflicts with %s": "Conflictos con %s",
+    "Withdrawn": "Retirado",
+    "The information below applies to this child in this family.": "La información a continuación aplica a este hijo en esta familia.",
+    "The information below applies to this media object for this person.": "La información que aparece a continuación se aplica a este elemento multimedia correspondiente a esta persona.",
+    "The information below applies to this media object for this family.": "La información que aparece a continuación se aplica a este elemento multimedia para esta familia.",
+    "The information below applies to this media object for this event.": "La información que aparece a continuación se aplica a este elemento multimedia para este evento.",
+    "The information below applies to this media object for this place.": "La información que aparece a continuación se aplica a este elemento multimedia para este lugar.",
+    "The information below applies to this media object for this source.": "La información que aparece a continuación se aplica a este objeto multimedia de esta fuente.",
+    "The information below applies to this media object for this citation.": "La información que aparece a continuación se aplica a este objeto multimedia para esta cita.",
+    "Send welcome e-mail": "Enviar correo electrónico de bienvenida",
+    "Welcome e-mail sent": "Correo electrónico de bienvenida enviado",
+    "All users": "Todos los usuarios",
+    "Plugins run with your permissions. Load only plugins you trust.": "Los complementos se ejecutan con tus permisos. Carga únicamente complementos en los que confíes.",
+    "Remove %s?": "¿Retirar %s?"
 }
