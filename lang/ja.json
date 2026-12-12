@@ -568,5 +568,8 @@
     "The information below applies to this media object for this event.": "以下の情報は、本イベントにおけるこのメディアオブジェクトに適用されます。",
     "The information below applies to this media object for this place.": "以下の情報は、この場所に関するこのメディアオブジェクトに適用されます。",
     "The information below applies to this media object for this source.": "以下の情報は、このソースにおける当該メディアオブジェクトに適用されます。",
-    "The information below applies to this media object for this citation.": "以下の情報は、この引用における当該メディアオブジェクトに適用されます。"
+    "The information below applies to this media object for this citation.": "以下の情報は、この引用における当該メディアオブジェクトに適用されます。",
+    "Send welcome e-mail": "ウェルカムメールを送信する",
+    "Welcome e-mail sent": "ウェルカムメールを送信しました",
+    "All users": "すべてのユーザー"
 }
