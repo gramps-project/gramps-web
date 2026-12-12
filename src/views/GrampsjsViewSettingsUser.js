@@ -29,7 +29,14 @@ import {
   TREE_CONFIG_PRIMARY_COLOR,
   TREE_CONFIG_SECONDARY_COLOR,
 } from '../api.js'
-import {fireEvent} from '../util.js'
+import {apiVersionAtLeast, fireEvent} from '../util.js'
+import {
+  DATE_FORMAT_API_MIN_VERSION,
+  DATE_FORMATS_ENDPOINT_MIN_VERSION,
+  DATE_FORMAT_OPTIONS,
+  getDateFormat,
+  supportsDateFormat,
+} from '../date.js'
 import {personName} from '../personName.js'
 import {fetchLinkedPeople} from '../userPersonLink.js'
 import {applyScheme, DEFAULT_PRIMARY, DEFAULT_SECONDARY} from '../theme.js'
@@ -91,6 +98,8 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
       _tokenCopied: {type: Boolean},
       _localAuthDisabled: {type: Boolean},
       _hasLinkedAccount: {type: Boolean},
+      _dateFormatOptions: {type: Array},
+      _dateFormatLoading: {type: Boolean},
     }
   }
 
@@ -103,6 +112,10 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
     this._tokenCopied = false
     this._localAuthDisabled = false
     this._hasLinkedAccount = false
+    this._dateFormatOptions = DATE_FORMAT_OPTIONS
+    this._dateFormatLoading = false
+    this._dateFormatLocale = null
+    this._dateFormatRequestId = 0
   }
 
   renderContent() {
@@ -176,6 +189,15 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
       >
         <h3>${this._('Select language')}</h3>
         ${this.renderLangSelect()}
+        ${apiVersionAtLeast(
+          this.appState.dbInfo,
+          ...DATE_FORMAT_API_MIN_VERSION
+        )
+          ? html`
+              <h3>${this._('Date format')}</h3>
+              ${this.renderDateFormatSelect()}
+            `
+          : ''}
         <h3>${this._('Select theme')}</h3>
         ${this.renderThemeSelect()}
         <h3>${this._('Genealogical symbols')}</h3>
@@ -224,9 +246,106 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
 
   _handleLangSelected(event) {
     const key = event.target.value
-    if (key) {
-      this.appState.updateSettings({lang: key})
+    if (!key) return
+    this.appState.updateSettings({lang: key, dateFormat: null})
+    fireEvent(window, 'date-format:changed')
+    this._fetchDateFormatOptions(key).then(result => {
+      if (this.appState.settings.lang !== key || 'error' in result) return
+      this.appState.updateSettings({
+        dateFormat: getDateFormat(
+          {lang: key},
+          this.appState.getDateFormatOptions(key)
+        ),
+      })
+      fireEvent(window, 'date-format:changed')
+    })
+  }
+
+  async _fetchDateFormatOptions(locale) {
+    // metadata not loaded yet: update() will call this again
+    if (!this.appState.dbInfo?.gramps_webapi?.version) {
+      return {data: {formats: DATE_FORMAT_OPTIONS}}
     }
+    const requestId = ++this._dateFormatRequestId
+    this._dateFormatLocale = locale
+    this._dateFormatOptions = this.appState.getDateFormatOptions(locale)
+    this._dateFormatLoading = false
+    if (this.appState.hasDateFormatOptions(locale)) {
+      return {data: {formats: this._dateFormatOptions}}
+    }
+
+    if (
+      !apiVersionAtLeast(
+        this.appState.dbInfo,
+        ...DATE_FORMATS_ENDPOINT_MIN_VERSION
+      )
+    ) {
+      this._dateFormatOptions = DATE_FORMAT_OPTIONS
+      this.appState.setDateFormatOptions(locale, DATE_FORMAT_OPTIONS)
+      return {data: {formats: DATE_FORMAT_OPTIONS}}
+    }
+
+    this._dateFormatLoading = true
+    const result = await this.appState.loadDateFormatOptions(locale)
+    if (requestId !== this._dateFormatRequestId) return result
+
+    this._dateFormatLoading = false
+    if ('data' in result) {
+      this._dateFormatOptions = this.appState.getDateFormatOptions(locale)
+    } else {
+      this._dateFormatOptions = DATE_FORMAT_OPTIONS
+      this.appState.setDateFormatOptions(locale, DATE_FORMAT_OPTIONS)
+      this.error = true
+      this._errorMessage = result.error
+    }
+    return result
+  }
+
+  renderDateFormatSelect() {
+    const dateFormat = getDateFormat(
+      this.appState.settings,
+      this._dateFormatOptions
+    )
+    return html`
+      <md-filled-select
+        id="select-date-format"
+        label="${this._('Date format')}"
+        @change="${this._handleDateFormatSelected}"
+        ?disabled="${this._dateFormatLoading}"
+      >
+        <md-select-option value="default" ?selected="${dateFormat === null}"
+          >${this._('Use the server default')}</md-select-option
+        >
+        ${this._dateFormatOptions.map(
+          option => html`
+            <md-select-option
+              value="${option.format}"
+              ?selected="${dateFormat === option.format}"
+              >${option.label}${option.example
+                ? ` (${option.example})`
+                : ''}</md-select-option
+            >
+          `
+        )}
+      </md-filled-select>
+    `
+  }
+
+  _handleDateFormatSelected(event) {
+    const value = event.target.value
+    const dateFormat = value === 'default' ? null : Number(value)
+    if (
+      dateFormat !== null &&
+      !supportsDateFormat(dateFormat, this._dateFormatOptions)
+    ) {
+      this.error = true
+      this._errorMessage = this._(
+        'Selected date format is unavailable for this language'
+      )
+      return
+    }
+    this.appState.updateSettings({dateFormat})
+    fireEvent(window, 'date-format:changed')
   }
 
   firstUpdated() {
@@ -235,6 +354,10 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
 
   update(changed) {
     super.update(changed)
+    const locale = this.appState.settings.lang || 'en'
+    if (this.active && this._dateFormatLocale !== locale) {
+      this._fetchDateFormatOptions(locale)
+    }
     if (changed.has('active') && this.active) {
       // the account may have changed elsewhere, e.g. in user management
       this._fetchOwnUserDetails()
