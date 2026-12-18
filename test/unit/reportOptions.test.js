@@ -1,4 +1,5 @@
 import {describe, it, expect} from 'vitest'
+import {render} from 'lit'
 import '../../src/components/GrampsjsReportOptions.js'
 
 const optionsDict = {
@@ -123,5 +124,60 @@ describe('report option defaults', () => {
       center_uses: '0',
       undocumented: 'x',
     })
+  })
+})
+
+function renderLabel(el, key) {
+  const container = document.createElement('div')
+  render(el._label(key), container)
+  return container
+}
+
+describe('report option labels', () => {
+  it('uses the help text as the label without option labels', () => {
+    const el = makeElement()
+    expect(el._label('compress_tree')).to.equal('Compress')
+  })
+
+  it('tells apart options that share one help text', () => {
+    const el = makeElement()
+    el.optionsHelp = {
+      data_age: ['', 'Include charts with indicated data.', ['False', 'True']],
+      data_gender: [
+        '',
+        'Include charts with indicated data.',
+        ['False', 'True'],
+      ],
+    }
+    el.optionsLabels = {data_age: 'Age', data_gender: 'Gender'}
+    const age = renderLabel(el, 'data_age')
+    const gender = renderLabel(el, 'data_gender')
+    expect(age.textContent).to.include('Age')
+    expect(gender.textContent).to.include('Gender')
+    expect(gender.querySelector('.help').textContent).to.equal(
+      'Include charts with indicated data.'
+    )
+  })
+
+  it('translates the label and joins its lines', () => {
+    const el = makeElement()
+    el.optionsLabels = {father_disp: 'Father\nDisplay Format'}
+    el.appState = {
+      i18n: {
+        lang: 'de',
+        strings: {'Father\nDisplay Format': 'Vater\nAnzeigeformat'},
+      },
+    }
+    const label = renderLabel(el, 'father_disp')
+    expect(label.textContent).to.include('Vater Anzeigeformat')
+    expect(label.querySelector('.help').textContent).to.equal('Father')
+  })
+
+  it('leaves out a help text that repeats the label', () => {
+    const el = makeElement()
+    el.optionsLabels = {compress_tree: 'Compress'}
+    const label = renderLabel(el, 'compress_tree')
+    expect(label.textContent).to.include('Compress')
+    expect(label.querySelector('.help')).to.equal(null)
   })
 })

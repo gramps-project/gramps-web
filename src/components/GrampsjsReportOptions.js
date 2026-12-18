@@ -38,6 +38,13 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
           padding-top: 0;
         }
 
+        .label .help {
+          display: block;
+          font-size: 14px;
+          line-height: 20px;
+          color: var(--grampsjs-body-font-color-60);
+        }
+
         .boolean md-switch {
           margin-top: 1px;
         }
@@ -81,6 +88,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     return {
       optionsDict: {type: Array},
       optionsHelp: {type: Array},
+      optionsLabels: {type: Object},
       _options: {type: Object},
     }
   }
@@ -89,6 +97,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     super()
     this.optionsDict = []
     this.optionsHelp = []
+    this.optionsLabels = {}
     this._options = {}
   }
 
@@ -174,9 +183,19 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     return values.includes(base) ? base : ''
   }
 
+  // The option's own label, as Gramps shows it next to the input, with the
+  // help text below it. Without a label (older backends), the help text is
+  // the label.
   _label(key) {
+    const label = this.optionsLabels?.[key]
     const description = this.optionsHelp[key]?.[1]
-    return description ? this._(description) : key
+    if (!label) {
+      return description ? this._(description) : key
+    }
+    const help = description && description !== label ? this._(description) : ''
+    return html`${this._(label).replace(/\s*\n\s*/g, ' ')}${help
+      ? html`<span class="help">${help}</span>`
+      : ''}`
   }
 
   _renderOption(key) {
