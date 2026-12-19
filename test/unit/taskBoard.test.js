@@ -111,7 +111,7 @@ describe('groupTaskList by priority', () => {
       {by: 'priority'}
     )
     expect(groups.map(g => g.key)).toEqual(['High', 'Low', ''])
-    expect(groups.map(g => g.label)).toEqual(['High', 'Low', 'No priority'])
+    expect(groups.map(g => g.label)).toEqual(['High', 'Low', 'None'])
     expect(handles(groups[0].tasks)).toEqual(['high', 'high2'])
     expect(handles(groups[2].tasks)).toEqual(['none', 'odd'])
     expect(groups[0].icon.path).toBeTruthy()

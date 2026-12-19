@@ -23,7 +23,6 @@ import {
   TASK_STATUSES,
   priorityLabel,
   shortTaskAge,
-  taskAgeLabel,
   statusIcon,
   taskAttribute,
   visibleTaskTags,
@@ -292,8 +291,7 @@ class GrampsjsTaskBoard extends GrampsjsAppStateMixin(LitElement) {
               class="hidden-done"
               @click="${() => fireEvent(this, 'tasks:show-hidden-done')}"
             >
-              ${this._('%s older done tasks hidden', this.hiddenDone)} ·
-              ${this._('Show')}
+              ${this._('Show %s older done tasks', this.hiddenDone)}
             </button>`
           : ''}
         ${status === 'Open' && this.appState?.permissions?.canAdd
@@ -352,17 +350,17 @@ class GrampsjsTaskBoard extends GrampsjsAppStateMixin(LitElement) {
   // The short age, e.g. "16 min"; its tooltip has the full age and the
   // exact time, as the card has no room for them
   _renderAge(task) {
-    const label = taskAgeLabel(task)
-    if (!label) {
+    const age = shortTaskAge(task, this._locale)
+    if (!age) {
       return ''
     }
     const lang = this.appState?.i18n?.lang || 'en'
-    const details = [
-      this._(label, prettyTimeDiffTimestamp(task.change, lang)),
-      new Date(task.change * 1000).toLocaleString(this._locale),
-    ]
-    return html`<span class="age" title="${details.join(' · ')}"
-      >${shortTaskAge(task, this._locale)}</span
+    const ago = prettyTimeDiffTimestamp(task.change, lang)
+    const time = new Date(task.change * 1000).toLocaleString(this._locale)
+    return html`<span
+      class="age"
+      title="${this._('Last changed')}: ${ago} · ${time}"
+      >${age}</span
     >`
   }
 

@@ -15,6 +15,17 @@ import {
 
 const DAY = 24 * 60 * 60
 
+// The defaults of the task list settings, which are stored per tree as
+// `tasks` in the app settings: the view, 'list' or 'board', whether done
+// tasks are hidden after the given number of days, and the groups collapsed
+// in the list, as `<grouping>:<group>`, e.g. `status:Open`
+export const DEFAULT_TASK_SETTINGS = {
+  view: 'list',
+  hideDone: true,
+  hideDoneDays: 14,
+  collapsed: [],
+}
+
 // the choices of the number of days after which done tasks are hidden
 export const HIDE_DONE_DAYS = [7, 14, 30]
 
@@ -74,7 +85,7 @@ export const TASK_LIST_GROUPINGS = {
     keyOf: task => priorityLabel(taskAttribute(task, 'Priority')),
     order: TASK_PRIORITIES.map(({label}) => label),
     tail: [''],
-    label: priority => priority || 'No priority',
+    label: priority => priority || 'None',
     icon: priority => PRIORITY_ICONS[priority] ?? {path: mdiMinus},
     keep: () => false,
   },

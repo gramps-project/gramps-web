@@ -39,7 +39,6 @@ import {
   TASK_STATUSES,
   filterTasks,
   priorityLabel,
-  taskAgeLabel,
   sortTasks,
   statusIcon,
   taskAttribute,
@@ -48,16 +47,13 @@ import {
   visibleTaskTags,
 } from '../taskConstants.js'
 import {
+  DEFAULT_TASK_SETTINGS,
   HIDE_DONE_DAYS,
   collapseKey,
   groupTaskList,
   hideOldDoneTasks,
   isGroupedSort,
 } from '../taskBoard.js'
-import {
-  loadTaskViewSettings,
-  saveTaskViewSettings,
-} from '../taskViewSettings.js'
 
 class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
@@ -243,6 +239,12 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
           --md-filled-select-text-field-bottom-space: 0px;
         }
 
+        /* the board has its own order; the control keeps its place, so the
+        buttons next to it stay where they are */
+        .sort-control.unused {
+          visibility: hidden;
+        }
+
         .empty {
           margin-top: 32px;
           color: var(--grampsjs-text-secondary-color);
@@ -340,8 +342,6 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
       _localFilters: {type: Array},
       // a key of TASK_SORT_ORDERS
       _sortKey: {type: String},
-      // the stored settings {view, hideDone, hideDoneDays, collapsed}
-      _settings: {type: Object},
       // whether the hidden done tasks are shown after all
       _showHiddenDone: {type: Boolean},
     }
@@ -357,7 +357,6 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
     this._priorityMenuTask = null
     this._localFilters = []
     this._sortKey = 'status'
-    this._settings = loadTaskViewSettings()
     this._showHiddenDone = false
     // the filtered and sorted tasks, without the hidden ones
     this._tasks = []
@@ -367,6 +366,11 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
     this._groups = []
   }
 
+  // the settings of the current tree, see DEFAULT_TASK_SETTINGS
+  get _settings() {
+    return {...DEFAULT_TASK_SETTINGS, ...this.appState?.settings?.tasks}
+  }
+
   get _canEdit() {
     return this.appState?.permissions?.canEdit
   }
@@ -374,14 +378,13 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
   // Selected tasks that are no longer listed, e.g. after a filter change or
   // a reload, are deselected
   willUpdate(changed) {
-    const props = [
-      'data',
-      '_localFilters',
-      '_sortKey',
-      '_settings',
-      '_showHiddenDone',
-    ]
-    if (props.some(prop => changed.has(prop))) {
+    const props = ['data', '_localFilters', '_sortKey', '_showHiddenDone']
+    // appState also changes for other reasons, e.g. with every request
+    const settingsChanged =
+      changed.has('appState') &&
+      changed.get('appState')?.settings?.tasks !==
+        this.appState?.settings?.tasks
+    if (settingsChanged || props.some(prop => changed.has(prop))) {
       const sorted = sortTasks(
         filterTasks(this.data, this._localFilters),
         this._sortKey,
@@ -425,11 +428,12 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
         namespace="sources"
         @filters:changed="${this._handleFiltersChanged}"
       >
-        ${this._isBoard
-          ? ''
-          : html`<div slot="trailing" class="sort-control">
-              ${this._renderSort()}
-            </div>`}
+        <div
+          slot="trailing"
+          class="${classMap({'sort-control': true, unused: this._isBoard})}"
+        >
+          ${this._renderSort()}
+        </div>
         <div slot="trailing" class="view-switcher">
           ${this._renderHideDoneMenu()} ${this._renderViewButtons()}
         </div>
@@ -547,8 +551,7 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
       class="hidden-done"
       @click="${this._handleShowHiddenDone}"
     >
-      ${this._('%s older done tasks hidden', this._hiddenDone)} ·
-      ${this._('Show')}
+      ${this._('Show %s older done tasks', this._hiddenDone)}
     </button>`
   }
 
@@ -558,8 +561,7 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
   }
 
   _updateSettings(changes) {
-    this._settings = {...this._settings, ...changes}
-    saveTaskViewSettings(this._settings)
+    this.appState.updateSettings({tasks: {...this._settings, ...changes}}, true)
   }
 
   // the buttons that switch between list and board, as in the media view
@@ -596,7 +598,7 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
   _renderHideDoneMenu() {
     const {hideDone, hideDoneDays} = this._settings
     const items = [
-      {label: this._('Show all done tasks'), hide: false, days: hideDoneDays},
+      {label: this._('Show all'), hide: false, days: hideDoneDays},
       ...HIDE_DONE_DAYS.map(days => ({
         label: this._('Hide done tasks after %s days', days),
         hide: true,
@@ -870,19 +872,19 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
     </div>`
   }
 
-  // how long ago the task was done or last changed; its tooltip has the
-  // exact time
+  // how long ago the task was last changed; its tooltip has the exact time
   _renderAge(task, cls) {
-    const label = taskAgeLabel(task)
-    if (!label) {
+    if (!(task.change > 0)) {
       return ''
     }
     const lang = this.appState?.i18n?.lang || 'en'
     const time = new Date(task.change * 1000).toLocaleString(
       lang.replace('_', '-')
     )
-    return html`<span class="age ${cls}" title="${time}"
-      >${this._(label, prettyTimeDiffTimestamp(task.change, lang))}</span
+    return html`<span
+      class="age ${cls}"
+      title="${this._('Last changed')}: ${time}"
+      >${prettyTimeDiffTimestamp(task.change, lang)}</span
     >`
   }
 

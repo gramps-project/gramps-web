@@ -7,7 +7,6 @@ import {
   priorityLabel,
   shortTaskAge,
   sortTasks,
-  taskAgeLabel,
   taskStatusFilter,
 } from '../../src/taskConstants.js'
 
@@ -195,6 +194,11 @@ function appStateFor({canEdit = true, settings = {}} = {}) {
 async function mount(props) {
   const el = document.createElement('grampsjs-tasks')
   Object.assign(el, {appState: appStateFor(), ...props})
+  // like the app, replaces the app state when settings change
+  el.appState.updateSettings = vi.fn(changes => {
+    const {appState} = el
+    el.appState = {...appState, settings: {...appState.settings, ...changes}}
+  })
   el.updates = []
   el.addEventListener('tasks:update-attribute', e => el.updates.push(e.detail))
   document.body.appendChild(el)
@@ -440,7 +444,6 @@ describe('GrampsjsTasks', () => {
   })
 
   it('sets the priority of a card from its menu', async () => {
-    localStorage.clear()
     const el = await mount({data})
     layoutButton(el, 'board').click()
     await el.updateComplete
@@ -451,7 +454,6 @@ describe('GrampsjsTasks', () => {
     expect(el.updates).toEqual([
       {objects: [data[0]], key: 'Priority', value: '1'},
     ])
-    localStorage.clear()
   })
 
   it('does not update a task to the status it has', async () => {
@@ -552,8 +554,6 @@ describe('GrampsjsTasks done tasks and board', () => {
     task('new', {status: 'Done', change: now}),
   ]
 
-  afterEach(() => localStorage.clear())
-
   const tagged = {
     ...task('t', {status: 'Open', change: now - 16 * 60}),
     attribute_list: [{type: 'Status', value: 'Open'}],
@@ -585,7 +585,7 @@ describe('GrampsjsTasks done tasks and board', () => {
     const card = board.shadowRoot.querySelector('.card')
     const age = card.querySelector('.card-meta .age')
     expect(age.textContent.trim()).toBe('16 min')
-    expect(age.title).toMatch(/^changed 16 minutes ago · /)
+    expect(age.title).toMatch(/^Last changed: 16 minutes ago · /)
   })
 
   it('leaves ToDo out of the tags of list rows', async () => {
@@ -598,7 +598,7 @@ describe('GrampsjsTasks done tasks and board', () => {
     const el = await mount({data})
     expect(rows(el)).toHaveLength(2)
     const button = $(el, '.hidden-done')
-    expect(button.textContent).toContain('1 older done tasks hidden')
+    expect(button.textContent).toContain('Show 1 older done tasks')
     button.click()
     await el.updateComplete
     expect(rows(el)).toHaveLength(3)
@@ -614,12 +614,37 @@ describe('GrampsjsTasks done tasks and board', () => {
     await board.updateComplete
     const cards = [...board.shadowRoot.querySelectorAll('.card')]
     expect(cards).toHaveLength(2)
-    const again = await mount({data})
+    expect(el.appState.updateSettings).toHaveBeenCalledWith(
+      {tasks: expect.objectContaining({view: 'board'})},
+      true
+    )
+    const again = await mount({data, appState: el.appState})
     expect($(again, 'grampsjs-task-board')).not.toBeNull()
   })
 
+  it('keeps the place of the sort control on the board', async () => {
+    const el = await mount({data})
+    expect($(el, '.sort-control.unused')).toBeNull()
+    layoutButton(el, 'board').click()
+    await el.updateComplete
+    expect($(el, '.sort-control.unused')).not.toBeNull()
+  })
+
+  it('keeps a moved card in place when other app state changes', async () => {
+    const el = await mount({data})
+    layoutButton(el, 'board').click()
+    await el.updateComplete
+    const board = $(el, 'grampsjs-task-board')
+    await board.updateComplete
+    board._move(data[0], 'Blocked')
+    el.appState = {...el.appState, activeRequests: 1}
+    await el.updateComplete
+    await board.updateComplete
+    const columns = [...board.shadowRoot.querySelectorAll('section')]
+    expect(columns[2].querySelectorAll('.card')).toHaveLength(1)
+  })
+
   it('sets the status of a card from its menu', async () => {
-    localStorage.clear()
     const el = await mount({data})
     layoutButton(el, 'board').click()
     await el.updateComplete
@@ -642,8 +667,6 @@ describe('GrampsjsTasks groups', () => {
     task('b', {status: 'Open'}),
     task('c', {status: 'Open'}),
   ]
-
-  afterEach(() => localStorage.clear())
 
   const headers = el =>
     $$(el, '.group-toggle').map(h => h.textContent.replace(/\s+/g, ' ').trim())
@@ -668,7 +691,7 @@ describe('GrampsjsTasks groups', () => {
     expect(rows(el)).toHaveLength(1)
     el._handleSelectAll()
     expect(el._selectedHandles).toEqual(['a'])
-    const again = await mount({data})
+    const again = await mount({data, appState: el.appState})
     expect(rows(again)).toHaveLength(1)
   })
 
@@ -684,7 +707,7 @@ describe('GrampsjsTasks groups', () => {
     expect(rows(el)).toHaveLength(0)
     el._sortKey = 'priority'
     await el.updateComplete
-    expect(headers(el)).toEqual(['High 1', 'Low 1', 'No priority 1'])
+    expect(headers(el)).toEqual(['High 1', 'Low 1', 'None 1'])
     expect(rows(el)).toHaveLength(3)
     $(el, '.group-toggle').click()
     await el.updateComplete
@@ -717,18 +740,10 @@ describe('shortTaskAge', () => {
   })
 })
 
-describe('taskAgeLabel', () => {
-  it('says when a done task was done and others were changed', () => {
-    expect(taskAgeLabel(task('a', {status: 'Done', change: 5}))).toBe('done %s')
-    expect(taskAgeLabel(task('b', {status: 'Open', change: 5}))).toBe(
-      'changed %s'
-    )
-    expect(taskAgeLabel(task('c'))).toBe('')
-  })
-
+describe('GrampsjsTasks age', () => {
   it('shows the age in the row', async () => {
     const change = Date.now() / 1000 - 2 * 24 * 60 * 60
     const el = await mount({data: [task('a', {status: 'Done', change})]})
-    expect($(el, '.age-wide').textContent).toBe('done 2 days ago')
+    expect($(el, '.age-wide').textContent).toBe('2 days ago')
   })
 })

@@ -77,15 +77,6 @@ export function visibleTaskTags(task) {
   )
 }
 
-// The text of a task's age, with %s for how long ago it was done or last
-// changed, or '' for a task without a change time
-export function taskAgeLabel(task) {
-  if (typeof task?.change !== 'number' || task.change <= 0) {
-    return ''
-  }
-  return taskAttribute(task, 'Status') === 'Done' ? 'done %s' : 'changed %s'
-}
-
 // The short age of a task for narrow places like the board cards, e.g.
 // "16 min" or "3 days", from its change time in seconds; `now` is a time in
 // milliseconds. '' for a task without a change time.
