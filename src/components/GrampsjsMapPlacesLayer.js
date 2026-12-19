@@ -110,7 +110,12 @@ class GrampsjsMapPlacesLayer extends LitElement {
   }
 
   updated(changed) {
-    if (changed.has('places') || changed.has('highlightedHandles')) {
+    // the heat of the places is only computed for the heat map
+    if (
+      changed.has('places') ||
+      changed.has('highlightedHandles') ||
+      changed.has('mode')
+    ) {
       this._updateSource()
     }
     if (changed.has('mode')) {
@@ -201,7 +206,7 @@ class GrampsjsMapPlacesLayer extends LitElement {
   _buildGeoJSON() {
     const anyHighlighted = this.highlightedHandles?.length > 0
     const places = this.places || []
-    const heat = heatWeights(places)
+    const heat = this.mode === PLACES_HEATMAP ? heatWeights(places) : null
     return {
       type: 'FeatureCollection',
       features: places.map((place, i) => ({
@@ -215,7 +220,7 @@ class GrampsjsMapPlacesLayer extends LitElement {
           name: place.name,
           highlighted: (this.highlightedHandles || []).includes(place.handle),
           anyHighlighted,
-          heat: heat[i],
+          ...(heat ? {heat: heat[i]} : {}),
         },
       })),
     }
