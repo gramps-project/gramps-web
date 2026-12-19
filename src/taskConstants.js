@@ -70,6 +70,13 @@ export function taskNote(task) {
     .find(Boolean)
 }
 
+// The tags of a task to show as chips: all but the ToDo tag every task has
+export function visibleTaskTags(task) {
+  return (task?.extended?.tags ?? []).filter(
+    tag => tag?.name && tag.name !== 'ToDo'
+  )
+}
+
 // 'High', 'Medium', 'Low', or '' for a missing or non-numeric priority
 export function priorityLabel(priority) {
   if (priority === undefined || priority === null || priority === '') {

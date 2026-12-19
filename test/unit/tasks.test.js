@@ -207,6 +207,7 @@ afterEach(() => {
 
 const $ = (el, selector) => el.shadowRoot.querySelector(selector)
 const $$ = (el, selector) => [...el.shadowRoot.querySelectorAll(selector)]
+const layoutButton = (el, value) => $(el, `#btn-view-${value}`)
 const rows = el => $$(el, '.task-item')
 const rowCheckbox = (el, index) => rows(el)[index].querySelector('md-checkbox')
 
@@ -411,6 +412,46 @@ describe('GrampsjsTasks', () => {
     ])
   })
 
+  it('sets the priority of one task from its priority icon', async () => {
+    const el = await mount({data})
+    const paths = []
+    el.addEventListener('nav', e => paths.push(e.detail.path))
+    const button = $$(el, '.task-item .prio-icon md-icon-button')[1]
+    button.click()
+    await el.updateComplete
+    expect(paths).toEqual([])
+    const menu = $(el, '#row-priority-menu')
+    expect(menu.anchorElement).toBe(button)
+    const low = [...menu.querySelectorAll('md-menu-item')].find(item =>
+      item.textContent.includes('Low')
+    )
+    low.click()
+    expect(el.updates).toEqual([
+      {objects: [data[1]], key: 'Priority', value: '9'},
+    ])
+  })
+
+  it('shows viewers the priority icon without a button', async () => {
+    const el = await mount({data, appState: appStateFor({canEdit: false})})
+    expect($(el, '.prio-icon md-icon-button')).toBeNull()
+    expect($(el, '#row-priority-menu')).toBeNull()
+  })
+
+  it('sets the priority of a card from its menu', async () => {
+    localStorage.clear()
+    const el = await mount({data})
+    layoutButton(el, 'board').click()
+    await el.updateComplete
+    const board = $(el, 'grampsjs-task-board')
+    await board.updateComplete
+    // eslint-disable-next-line no-underscore-dangle
+    board._setPriority(data[0], '1')
+    expect(el.updates).toEqual([
+      {objects: [data[0]], key: 'Priority', value: '1'},
+    ])
+    localStorage.clear()
+  })
+
   it('does not update a task to the status it has', async () => {
     const el = await mount({data})
     el._setStatus(data[2], 'Done')
@@ -498,5 +539,147 @@ describe('GrampsjsViewTasks bulk update', () => {
       'grampsjs:error',
     ])
     expect(view.events[1].detail).toEqual({message: 'one'})
+  })
+})
+
+describe('GrampsjsTasks done tasks and board', () => {
+  const now = Date.now() / 1000
+  const data = [
+    task('a', {change: now}),
+    task('old', {status: 'Done', change: now - 30 * 24 * 60 * 60}),
+    task('new', {status: 'Done', change: now}),
+  ]
+
+  afterEach(() => localStorage.clear())
+
+  const tagged = {
+    ...task('t', {status: 'Open', change: now - 16 * 60}),
+    attribute_list: [{type: 'Status', value: 'Open'}],
+    extended: {
+      tags: [{name: 'ToDo'}, {name: 'Archive'}, {name: 'Letters'}],
+    },
+  }
+
+  const openBoard = async options => {
+    const el = await mount(options)
+    layoutButton(el, 'board').click()
+    await el.updateComplete
+    const board = $(el, 'grampsjs-task-board')
+    await board.updateComplete
+    return board
+  }
+
+  it('shows tags on their own row, without ToDo', async () => {
+    const board = await openBoard({data: [tagged, task('x', {change: now})]})
+    const cards = [...board.shadowRoot.querySelectorAll('.card')]
+    const chips = cards[0].querySelector('.card-tags grampsjs-tag-chips')
+    expect(chips.data.map(t => t.name)).toEqual(['Archive', 'Letters'])
+    expect(cards[0].querySelector('.card-meta grampsjs-tag-chips')).toBeNull()
+    expect(cards[1].querySelector('.card-tags')).toBeNull()
+  })
+
+  it('leaves ToDo out of the tags of list rows', async () => {
+    const el = await mount({data: [tagged]})
+    const chips = $(el, '.task-item grampsjs-tag-chips')
+    expect(chips.data.map(t => t.name)).toEqual(['Archive', 'Letters'])
+  })
+
+  it('hides old done tasks until asked to show them', async () => {
+    const el = await mount({data})
+    expect(rows(el)).toHaveLength(2)
+    const button = $(el, '.hidden-done')
+    expect(button.textContent).toContain('1 older done tasks hidden')
+    button.click()
+    await el.updateComplete
+    expect(rows(el)).toHaveLength(3)
+    expect($(el, '.hidden-done')).toBeNull()
+  })
+
+  it('switches to the board and remembers it', async () => {
+    const el = await mount({data})
+    layoutButton(el, 'board').click()
+    await el.updateComplete
+    expect(rows(el)).toHaveLength(0)
+    const board = $(el, 'grampsjs-task-board')
+    await board.updateComplete
+    const cards = [...board.shadowRoot.querySelectorAll('.card')]
+    expect(cards).toHaveLength(2)
+    const again = await mount({data})
+    expect($(again, 'grampsjs-task-board')).not.toBeNull()
+  })
+
+  it('sets the status of a card from its menu', async () => {
+    localStorage.clear()
+    const el = await mount({data})
+    layoutButton(el, 'board').click()
+    await el.updateComplete
+    const board = $(el, 'grampsjs-task-board')
+    await board.updateComplete
+    // eslint-disable-next-line no-underscore-dangle
+    board._move(data[0], 'Blocked')
+    await board.updateComplete
+    expect(el.updates).toEqual([
+      {objects: [data[0]], key: 'Status', value: 'Blocked'},
+    ])
+    const columns = [...board.shadowRoot.querySelectorAll('section')]
+    expect(columns[2].querySelectorAll('.card')).toHaveLength(1)
+  })
+})
+
+describe('GrampsjsTasks groups', () => {
+  const data = [
+    task('a', {status: 'Done'}),
+    task('b', {status: 'Open'}),
+    task('c', {status: 'Open'}),
+  ]
+
+  afterEach(() => localStorage.clear())
+
+  const headers = el =>
+    $$(el, '.group-toggle').map(h => h.textContent.replace(/\s+/g, ' ').trim())
+
+  it('groups the list by status with the number of tasks', async () => {
+    const el = await mount({data})
+    expect(headers(el)).toEqual(['Open 2', 'Done 1'])
+  })
+
+  it('shows the flat list for other orders', async () => {
+    const el = await mount({data})
+    el._sortKey = 'title'
+    await el.updateComplete
+    expect($$(el, '.group')).toHaveLength(0)
+    expect(rows(el)).toHaveLength(3)
+  })
+
+  it('collapses a group, remembers it and leaves it out of select all', async () => {
+    const el = await mount({data})
+    $(el, '.group-toggle').click()
+    await el.updateComplete
+    expect(rows(el)).toHaveLength(1)
+    el._handleSelectAll()
+    expect(el._selectedHandles).toEqual(['a'])
+    const again = await mount({data})
+    expect(rows(again)).toHaveLength(1)
+  })
+
+  it('groups the list by priority, collapsed apart from the statuses', async () => {
+    const tasks = [
+      task('h', {status: 'Open', priority: '1'}),
+      task('l', {status: 'Open', priority: '9'}),
+      task('n', {status: 'Open'}),
+    ]
+    const el = await mount({data: tasks})
+    $(el, '.group-toggle').click()
+    await el.updateComplete
+    expect(rows(el)).toHaveLength(0)
+    el._sortKey = 'priority'
+    await el.updateComplete
+    expect(headers(el)).toEqual(['High 1', 'Low 1', 'No priority 1'])
+    expect(rows(el)).toHaveLength(3)
+    $(el, '.group-toggle').click()
+    await el.updateComplete
+    el._handleSelectAll()
+    expect(el._selectedHandles).toEqual(['l', 'n'])
+    expect(el._settings.collapsed).toEqual(['status:Open', 'priority:High'])
   })
 })
