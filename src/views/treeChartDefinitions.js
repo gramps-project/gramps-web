@@ -425,16 +425,33 @@ export const chartDefinitions = {
     settings: [
       ancestorsSetting('fanChartAnc', 4),
       nameDisplayFormatSetting('fanChartNameDisplayFormat'),
+      // A half circle of ancestors with the family of the person below
+      {
+        name: 'mode',
+        key: 'fanChartMode',
+        label: 'Mode',
+        type: 'select',
+        options: [
+          {value: 'full', label: 'Full circle'},
+          {value: 'half', label: 'Half circle'},
+        ],
+        default: 'full',
+      },
     ],
     editable: false,
     zoomable: true,
     exportable: true,
-    request: (grampsId, {ancestors}) => ({
-      rules: treeRules(grampsId, ancestors + 1, 2),
-      extend: treeExtend,
-    }),
+    request: (grampsId, {ancestors, mode}) => {
+      const rules = treeRules(grampsId, ancestors + 1, 2)
+      if (mode === 'half') {
+        // The partner is one degree away
+        rules.rules.push({name: 'DegreesOfSeparation', values: [grampsId, 1]})
+      }
+      return {rules, extend: treeExtend}
+    },
     render: ({grampsId, values, data, appState, state}) => html`
       <grampsjs-fan-chart
+        ?family=${values.mode === 'half'}
         grampsId=${grampsId}
         depth=${values.ancestors + 1}
         .data=${data}
