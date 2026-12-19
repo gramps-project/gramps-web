@@ -2,23 +2,23 @@
 // on one shared calendar, clustered by generation (parents, grandparents,
 // great-grandparents, ...), colour-coded by sex to match the other tree
 // charts, with small on-bar markers for the birth of a child, marriages, and
-// death — using the same event-type colours as the Timeline view
-// (schemeSet1) and the app's own sex colours elsewhere.
+// death. The event colours are the ones of the Timeline.
 
 import {create} from 'd3-selection'
 import {scaleTime} from 'd3-scale'
 import {axisBottom} from 'd3-axis'
-import {zoom as d3zoom, zoomIdentity} from 'd3-zoom'
-import {schemeSet1} from 'd3-scale-chromatic'
-import {mdiGraveStone, mdiAccountOutline, mdiBabyCarriage, mdiInfinity} from '@mdi/js'
+import {zoom as d3zoom, zoomIdentity, zoomTransform} from 'd3-zoom'
 import {formatChartName, getTree, isHoverDevice} from './util.js'
-import {chartPalette} from './palette.js'
+import {categoricalColors, chartPalette} from './palette.js'
+import {clipString} from './personCard.js'
 import {chartNameDisplayFormat, fireEvent} from '../util.js'
+import {SYMBOL_SETS, SYMBOL_SET_DEFAULT} from '../symbols.js'
 
+// The colours of the event types, as in the Timeline
 const EVENT_COLOR = {
-  birth: schemeSet1[0], // matches Timeline's Birth colour
-  death: schemeSet1[1], // matches Timeline's Death colour
-  marriage: schemeSet1[2], // matches Timeline's Marriage colour
+  birth: categoricalColors[0],
+  death: categoricalColors[1],
+  marriage: categoricalColors[2],
 }
 
 // Same neutral background as the person boxes of the other tree charts, so the
@@ -32,10 +32,26 @@ const HEADER_H = 34
 // Gramps default uncertainty for an "about"/estimated date is ±50 years
 // total, i.e. 25 years either side of the recorded value.
 const APPROX_YEARS = 25
-// One-sided fade window used when only a birth or only a death is known at
-// all (no date on the other end), per Gramps' own ±50-year convention.
+// Width of the fade of a date that is only a limit ("before", "after"), and
+// of the fade of an end that is not known at all
 const MISSING_YEARS = 50
+// A person without a death event who was born longer ago than this is
+// treated as dead, with an unknown date of death
+const LIVING_AGE_LIMIT = 100
 const MOBILE_WIDTH = 560
+const NAME_COLUMN_WIDTH = 220
+const FONT_FAMILY = "'Inter var', 'Gramps Symbols', sans-serif"
+
+// Gramps date modifiers (gramps.gen.lib.date.Date) and quality
+const MOD_BEFORE = 1
+const MOD_AFTER = 2
+const MOD_ABOUT = 3
+const MOD_RANGE = 4
+const MOD_SPAN = 5
+const QUAL_ESTIMATED = 1
+
+// Chart counter, for ids that are unique in the document
+let chartCount = 0
 
 function personDate(person, which) {
   const idx = person?.[`${which}_ref_index`]
@@ -46,25 +62,23 @@ function personDate(person, which) {
   return date
 }
 
-// Gramps' own "about" date modifier and "estimated" date quality — the two
-// cases David/Simon called out as carrying ±50-year uncertainty by default
-// (MOD_ABOUT = 3, QUAL_ESTIMATED = 1 in gramps.gen.lib.date.Date).
+// "About" dates and estimated dates carry the Gramps default uncertainty
 function isApprox(date) {
   if (!date) return false
-  return (date.modifier ?? 0) === 3 || (date.quality ?? 0) === 1
+  return (
+    (date.modifier ?? 0) === MOD_ABOUT || (date.quality ?? 0) === QUAL_ESTIMATED
+  )
 }
 
-function sortvalToDate(sortval) {
-  // sortval is a serial day number (SDN); JS Date needs a year/month/day.
-  // Gramps' own SDN epoch matches the proleptic Julian day count offset
-  // used across the app's date utilities, so we convert via a fixed
-  // Gregorian epoch (SDN 0 = -4713-11-24) rather than re-deriving it here.
+// Converts a Julian Day Number, as in the sort value of a Gramps date, to a
+// Date (JDN 2440588 is 1970-01-01, the start of Unix time)
+export function sortvalToDate(sortval) {
   return new Date((sortval - 2440588) * 86400000)
 }
 
 function addYears(date, years) {
   const d = new Date(date)
-  d.setFullYear(d.getFullYear() + years)
+  d.setUTCFullYear(d.getUTCFullYear() + years)
   return d
 }
 
@@ -72,11 +86,186 @@ function midDate(a, b) {
   return new Date((a.getTime() + b.getTime()) / 2)
 }
 
+// Returns the date at the day, month and year of a Gramps date value, with
+// the first of the month or year for a missing day or month
+function valueToDate(day, month, year) {
+  const d = new Date(0)
+  d.setUTCFullYear(year, (month || 1) - 1, day || 1)
+  return d
+}
+
+// The day, month and year of a Gramps date, where a missing day or month is 0
+export function dateParts(date) {
+  const [day, month, year] = date.dateval ?? []
+  if (year) {
+    return {day, month, year}
+  }
+  const d = sortvalToDate(date.sortval)
+  return {
+    day: d.getUTCDate(),
+    month: d.getUTCMonth() + 1,
+    year: d.getUTCFullYear(),
+  }
+}
+
+// The age in whole years at the date `to` of a person born on `from`, both
+// as the parts of dates. The birthday counts only if both dates have a month
+// (and a day).
+export function ageBetween(from, to) {
+  let age = to.year - from.year
+  if (from.month && to.month) {
+    const beforeBirthday =
+      to.month < from.month ||
+      (to.month === from.month && from.day && to.day && to.day < from.day)
+    if (beforeBirthday) {
+      age -= 1
+    }
+  }
+  return age
+}
+
+function datePartsOfJsDate(d) {
+  return {
+    day: d.getDate(),
+    month: d.getMonth() + 1,
+    year: d.getFullYear(),
+  }
+}
+
+// The uncertain extent of a date as the dates `from` and `to`, which are
+// equal for an exact date. `faded` is true if the date is uncertain: "about"
+// and estimated dates cover 25 years on both sides, a limit ("before",
+// "after") the 50 years before or after it, and a range or span its extent.
+export function dateEdge(date) {
+  const anchor = sortvalToDate(date.sortval)
+  const modifier = date.modifier ?? 0
+  if (modifier === MOD_BEFORE) {
+    return {from: addYears(anchor, -MISSING_YEARS), to: anchor, faded: true}
+  }
+  if (modifier === MOD_AFTER) {
+    return {from: anchor, to: addYears(anchor, MISSING_YEARS), faded: true}
+  }
+  if (modifier === MOD_RANGE || modifier === MOD_SPAN) {
+    const [d1, m1, y1, , d2, m2, y2] = date.dateval ?? []
+    if (y1 && y2) {
+      return {
+        from: valueToDate(d1, m1, y1),
+        to: valueToDate(d2, m2, y2),
+        faded: true,
+      }
+    }
+  }
+  if (isApprox(date)) {
+    return {
+      from: addYears(anchor, -APPROX_YEARS),
+      to: addYears(anchor, APPROX_YEARS),
+      faded: true,
+    }
+  }
+  return {from: anchor, to: anchor, faded: false}
+}
+
+// The extent of a person's bar and its uncertain parts as `fades`. A fade "in"
+// becomes solid from left to right, a fade "out" the other way around. A
+// missing birth or death makes the bar fade over 50 years. `birth` and
+// `death` are the Gramps dates, and `alive` ends the bar at `today`. Returns
+// null if there is nothing to draw.
+export function lifeBar(birth, death, alive, today) {
+  const b = birth ? dateEdge(birth) : null
+  if (alive && !b) {
+    return null
+  }
+  const d = alive
+    ? {from: today, to: today, faded: false}
+    : death
+    ? dateEdge(death)
+    : null
+  if (!b && !d) {
+    return null
+  }
+  const fades = []
+  let start
+  let end
+  if (b && d) {
+    start = b.from
+    end = d.to
+    if (
+      b.faded &&
+      d.faded &&
+      ((isApprox(birth) && isApprox(death)) || b.to > d.from)
+    ) {
+      // No solid part: in until the middle of the life, out from there
+      const mid = midDate(midDate(b.from, b.to), midDate(d.from, d.to))
+      fades.push({from: start, to: mid, kind: 'in'})
+      fades.push({from: mid, to: end, kind: 'out'})
+    } else {
+      if (b.faded) fades.push({from: b.from, to: b.to, kind: 'in'})
+      if (d.faded) fades.push({from: d.from, to: d.to, kind: 'out'})
+    }
+  } else if (d) {
+    // Only the death is known
+    end = d.to
+    start = addYears(d.from, -MISSING_YEARS)
+    fades.push({from: start, to: d.from, kind: 'in'})
+    if (d.faded) fades.push({from: d.from, to: d.to, kind: 'out'})
+  } else {
+    // Only the birth is known
+    start = b.from
+    end = addYears(b.to, MISSING_YEARS)
+    if (b.faded) fades.push({from: b.from, to: b.to, kind: 'in'})
+    fades.push({from: b.to, to: end, kind: 'out'})
+  }
+  return {start, end, fades}
+}
+
+// The opacity of a bar at the pixel `px`, as the product of its fades
+function opacityAt(px, fades, scale) {
+  return fades.reduce((opacity, {from, to, kind}) => {
+    const a = scale(from)
+    const b = scale(to)
+    let t
+    if (b > a) {
+      t = Math.min(1, Math.max(0, (px - a) / (b - a)))
+    } else {
+      t = px >= a ? 1 : 0
+    }
+    return opacity * (kind === 'in' ? t : 1 - t)
+  }, 1)
+}
+
+// Merges overlapping ranges of pixels
+function mergeRanges(ranges) {
+  const sorted = ranges.filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0])
+  const merged = []
+  sorted.forEach(([a, b]) => {
+    const last = merged[merged.length - 1]
+    if (last && a <= last[1]) {
+      last[1] = Math.max(last[1], b)
+    } else {
+      merged.push([a, b])
+    }
+  })
+  return merged
+}
+
+// The parts of [x0, x1] outside `ranges`
+function complementRanges(ranges, x0, x1) {
+  const result = []
+  let pos = x0
+  ranges.forEach(([a, b]) => {
+    if (a > pos) result.push([pos, Math.min(a, x1)])
+    pos = Math.max(pos, b)
+  })
+  if (pos < x1) result.push([pos, x1])
+  return result.filter(([a, b]) => b > a)
+}
+
 // The headline of a generation: 0 is the person the chart is centred on
 // ("Central Person", the term Gramps uses for the root of a pedigree chart),
-// 1 is "Parents", 2 is "Grandparents", 3 is "Great-grandparents", and later
-// generations are numbered. `labels` holds the translated texts.
+// 1 is "Parents", 2 is "Grandparents", and later generations are named by
+// `labels`. -1 is the children of the central person.
 function generationLabel(gen, labels) {
+  if (gen === -1) return labels.children
   if (gen < 0) return null
   return labels.generations[gen] ?? labels.generation(gen)
 }
@@ -85,7 +274,8 @@ function generationLabel(gen, labels) {
 // edges, using the tree's own father/mother links (tree.children[0] is
 // always the father, tree.children[1] the mother — see charts/util.js's
 // getTree) rather than any positional ordering, so a rendered connector
-// always joins the two people it actually represents.
+// always joins the two people it actually represents. A person who appears
+// more than once gets one node for each appearance.
 function flattenAncestors(tree) {
   const nodes = []
   const edges = []
@@ -107,18 +297,6 @@ function flattenAncestors(tree) {
   return {nodes, edges}
 }
 
-function appendMdiIcon(parent, path, {x, y, size = 14, color = 'currentColor'}) {
-  const svg = parent
-    .append('svg')
-    .attr('x', x)
-    .attr('y', y)
-    .attr('width', size)
-    .attr('height', size)
-    .attr('viewBox', '0 0 24 24')
-  svg.append('path').attr('d', path).attr('fill', color)
-  return svg
-}
-
 function barPath(x0, x1, top, bot, roundRight) {
   const r = Math.min(5, Math.max(1, (x1 - x0) / 2))
   if (roundRight) {
@@ -133,6 +311,42 @@ function barPath(x0, x1, top, bot, roundRight) {
   } V${top + r} Q${x0},${top} ${x0 + r},${top} Z`
 }
 
+// Sets the stops of a horizontal gradient of `color` that has the opacity of
+// the bar at each pixel
+function setFadeGradient(gradient, color, x0, x1, fades, scale) {
+  const points = new Set([x0, x1])
+  fades.forEach(({from, to}) => {
+    ;[scale(from), scale(to)].forEach(px => {
+      if (px > x0 && px < x1) points.add(px)
+    })
+  })
+  gradient.attr('x1', x0).attr('x2', x1)
+  gradient.selectAll('stop').remove()
+  const width = x1 - x0
+  ;[...points]
+    .sort((a, b) => a - b)
+    .forEach(px => {
+      gradient
+        .append('stop')
+        .attr('offset', width > 0 ? (px - x0) / width : 0)
+        .attr('stop-color', color)
+        .attr('stop-opacity', opacityAt(px, fades, scale))
+    })
+}
+
+// Sets the clip path with the pixel ranges `ranges` in `defs`
+function setClipRanges(defs, id, ranges, top, height) {
+  const clip = defs.append('clipPath').attr('id', id)
+  ranges.forEach(([a, b]) => {
+    clip
+      .append('rect')
+      .attr('x', a)
+      .attr('y', top)
+      .attr('width', b - a)
+      .attr('height', height)
+  })
+}
+
 export function LifespanChart(
   graph,
   {
@@ -143,16 +357,28 @@ export function LifespanChart(
     bboxHeight = 600,
     initialZoom = null,
     nameDisplayFormat = chartNameDisplayFormat.surnameThenGiven,
-    labels = {generations: [], generation: gen => `Generation ${gen}`},
+    symbols = SYMBOL_SETS[SYMBOL_SET_DEFAULT],
+    labels = {
+      generations: [],
+      generation: gen => `Generation ${gen}`,
+      children: 'Children',
+    },
   } = {}
 ) {
+  chartCount += 1
+  const uid = `lifespan-${chartCount}`
   const width = Math.max(320, bboxWidth)
   const height = Math.max(320, bboxHeight)
   // On narrow screens the fixed left-hand name gutter leaves almost no room
   // for the bars, so the name/dates move above the bar instead, which gets
   // the full width.
   const isMobile = width < MOBILE_WIDTH
-  const MARGIN = {top: 24, right: 30, bottom: 36, left: isMobile ? 10 : 220}
+  const MARGIN = {
+    top: 24,
+    right: isMobile ? 40 : 50,
+    bottom: 36,
+    left: isMobile ? 10 : NAME_COLUMN_WIDTH,
+  }
   const LANE_H = isMobile ? 56 : 40
 
   const {handle} = graph.personByGrampsId(grampsId) ?? {}
@@ -160,18 +386,34 @@ export function LifespanChart(
     .attr('viewBox', [0, 0, width, height])
     .attr('width', width)
     .attr('height', height)
+    .attr('direction', 'ltr')
+    .attr('font-family', FONT_FAMILY)
+    .attr('font-size', 13)
   if (!handle) return svg.node()
 
   const tree = getTree(graph, handle, depth, false)
   const {nodes, edges} = flattenAncestors(tree)
   if (!nodes.length) return svg.node()
 
+  // The children of the central person, one generation below them
+  const rootNode = nodes[0]
+  const seenChildren = new Set()
+  graph.childRelations(handle).forEach(({handle: childHandle}, i) => {
+    const person = graph.person(childHandle)
+    if (!person?.handle || seenChildren.has(childHandle)) return
+    seenChildren.add(childHandle)
+    const child = {person, depth: -1, id: `pc${i}`, order: i}
+    nodes.push(child)
+    edges.push({parent: rootNode, child})
+  })
+
   // Cluster by generation (oldest ancestors at the top, the person
-  // themselves at the bottom, matching "parents above their children"),
-  // and within a generation keep the father's side before the mother's
-  // side (ahnentafel-style ordering, via the tree's own id labels).
+  // themselves below them and their children at the bottom), and within a
+  // generation keep the father's side before the mother's side
+  // (ahnentafel-style ordering, via the tree's own id labels).
   const sortedNodes = [...nodes].sort((a, b) => {
     if (b.depth !== a.depth) return b.depth - a.depth
+    if (a.depth < 0) return a.order - b.order
     if (a.id === b.id) return 0
     return a.id < b.id ? -1 : 1
   })
@@ -180,13 +422,23 @@ export function LifespanChart(
   const plotLeft = MARGIN.left
   const plotRight = width - MARGIN.right
 
+  const lives = {}
   let minDate = today
   let maxDate = today
-  sortedNodes.forEach(({person}) => {
+  sortedNodes.forEach(({person, id}) => {
     const birth = personDate(person, 'birth')
     const death = personDate(person, 'death')
-    if (birth) minDate = Math.min(minDate, sortvalToDate(birth.sortval))
-    if (death) maxDate = Math.max(maxDate, sortvalToDate(death.sortval))
+    const birthDate = birth ? sortvalToDate(birth.sortval) : null
+    // Without a death event, only a person born recently enough is alive
+    const alive =
+      (person.death_ref_index === -1 || person.death_ref_index === undefined) &&
+      !(birthDate && addYears(birthDate, LIVING_AGE_LIMIT) < today)
+    const bar = lifeBar(birth, death, alive, today)
+    lives[id] = {birth, death, alive, bar}
+    if (bar) {
+      minDate = Math.min(minDate, bar.start)
+      maxDate = Math.max(maxDate, bar.end)
+    }
   })
   minDate = new Date(minDate)
   maxDate = new Date(Math.max(maxDate, today))
@@ -221,9 +473,7 @@ export function LifespanChart(
     }
     // On mobile the name/dates sit above the bar within the same (taller)
     // lane, so the bar itself sits toward the bottom of the slot.
-    laneY[node.person.handle] = isMobile
-      ? y + LANE_H - BAR_H / 2 - 4
-      : y + LANE_H / 2
+    laneY[node.id] = isMobile ? y + LANE_H - BAR_H / 2 - 4 : y + LANE_H / 2
     y += LANE_H
   })
   const totalHeight = y + MARGIN.bottom
@@ -242,14 +492,13 @@ export function LifespanChart(
     gHeaders
       .append('text')
       .attr('x', 12)
-      .attr('y', hy + 14)
-      .attr('font-size', 11)
-      .attr('font-weight', 600)
-      .attr('letter-spacing', '0.06em')
+      .attr('y', hy + 17)
+      .attr('font-weight', 500)
       .attr('fill', 'var(--grampsjs-body-font-color-50)')
-      .text(label.toUpperCase())
+      .text(label)
   })
 
+  // The axis looks like the one of the Timeline
   function drawAxis(scale) {
     gAxis.attr('transform', `translate(0,${totalHeight - MARGIN.bottom})`)
     gAxis.call(
@@ -258,10 +507,16 @@ export function LifespanChart(
         .tickSizeOuter(0)
     )
     gAxis
+      .style('font-size', '14px')
+      .style('font-family', 'var(--grampsjs-body-font-family)')
+    gAxis
       .selectAll('text')
-      .attr('fill', 'var(--grampsjs-body-font-color-60)')
-      .attr('font-size', '14px') // matches the Timeline chart's axis
-    gAxis.selectAll('line,path').attr('stroke', 'var(--grampsjs-body-font-color-20)')
+      .attr('fill', 'var(--grampsjs-body-font-color-50)')
+      .attr('font-weight', 550)
+    gAxis
+      .selectAll('line,path')
+      .attr('stroke', 'var(--grampsjs-body-font-color-50)')
+      .attr('stroke-width', 1.5)
   }
 
   function drawFrame(scale) {
@@ -289,8 +544,8 @@ export function LifespanChart(
     edges.forEach(({parent, child}) => {
       const birth = personDate(child.person, 'birth')
       if (!birth) return
-      const parentY = laneY[parent.person.handle]
-      const childY = laneY[child.person.handle]
+      const parentY = laneY[parent.id]
+      const childY = laneY[child.id]
       if (parentY === undefined || childY === undefined) return
       const cx = scale(sortvalToDate(birth.sortval))
       const y1 = parentY < childY ? parentY + BAR_H / 2 : parentY - BAR_H / 2
@@ -306,139 +561,137 @@ export function LifespanChart(
         .attr('stroke-dasharray', '2,2')
     })
 
-    sortedNodes.forEach(({person}) => {
-      const cy = laneY[person.handle]
+    sortedNodes.forEach(node => {
+      const {person} = node
+      const cy = laneY[node.id]
       const top = cy - BAR_H / 2
       const bot = cy + BAR_H / 2
-      const birth = personDate(person, 'birth')
-      const death = personDate(person, 'death')
-      const alive = person.death_ref_index === -1 || person.death_ref_index === undefined
+      const {birth, death, alive, bar} = lives[node.id]
       const birthDate = birth ? sortvalToDate(birth.sortval) : null
       const deathDate = death ? sortvalToDate(death.sortval) : null
       const color = chartPalette.sex[person.profile?.sex] ?? chartPalette.sex.U
-
-      // Bar extent and uncertainty fades. "fade-in" = becomes visible moving
-      // left-to-right (low confidence on the left); "fade-out" = the mirror.
-      // See the PR discussion (#1389) for the ±25y/±50y reasoning.
-      let x0
-      let x1
-      const fades = []
-      const skipBar = !alive && !birthDate && !deathDate
-
-      if (alive) {
-        x0 = scale(birthDate ?? minDate)
-        x1 = scale(today)
-        if (birthDate && isApprox(birth)) {
-          x0 = scale(addYears(birthDate, -APPROX_YEARS))
-          fades.push({
-            x0,
-            x1: scale(addYears(birthDate, APPROX_YEARS)),
-            kind: 'in',
-          })
-        }
-      } else if (!birthDate && deathDate) {
-        // Only the death is known at all: fade in across the whole bar.
-        x1 = scale(deathDate)
-        x0 = scale(addYears(deathDate, -MISSING_YEARS))
-        fades.push({x0, x1, kind: 'in'})
-      } else if (birthDate && !deathDate) {
-        // Only the birth is known at all: fade out across the whole bar.
-        x0 = scale(birthDate)
-        x1 = scale(addYears(birthDate, MISSING_YEARS))
-        fades.push({x0, x1, kind: 'out'})
-      } else if (birthDate && deathDate) {
-        x0 = scale(birthDate)
-        x1 = scale(deathDate)
-        const birthApprox = isApprox(birth)
-        const deathApprox = isApprox(death)
-        if (birthApprox && deathApprox) {
-          x0 = scale(addYears(birthDate, -APPROX_YEARS))
-          x1 = scale(addYears(deathDate, APPROX_YEARS))
-          const center = scale(midDate(birthDate, deathDate))
-          fades.push({x0, x1: center, kind: 'in'})
-          fades.push({x0: center, x1, kind: 'out'})
-        } else if (birthApprox) {
-          x0 = scale(addYears(birthDate, -APPROX_YEARS))
-          fades.push({
-            x0,
-            x1: scale(addYears(birthDate, APPROX_YEARS)),
-            kind: 'in',
-          })
-        } else if (deathApprox) {
-          x1 = scale(addYears(deathDate, APPROX_YEARS))
-          fades.push({
-            x0: scale(addYears(deathDate, -APPROX_YEARS)),
-            x1,
-            kind: 'out',
-          })
-        }
-      }
 
       // name/dates label — above the bar on mobile (full-width bar below),
       // left of the plot area in the two-line form on larger screens
       const nameStr =
         formatChartName(person.profile, nameDisplayFormat) || person.gramps_id
-      const yearsStr = `${birthDate ? birthDate.getFullYear() : '?'}–${
-        alive ? '' : deathDate ? deathDate.getFullYear() : '?'
+      const yearsStr = `${birthDate ? birthDate.getUTCFullYear() : '?'}–${
+        alive ? '' : deathDate ? deathDate.getUTCFullYear() : '?'
       }`
       const label = gLabels.append('g')
       if (isMobile) {
+        const yearsWidth = yearsStr.length * 7 + 8
         label
           .append('text')
           .attr('x', 8)
           .attr('y', top - 6)
-          .attr('font-size', 12)
-          .attr('font-weight', 600)
+          .attr('font-weight', 500)
           .attr('fill', 'var(--grampsjs-body-font-color-90)')
-          .text(`${nameStr}  ${yearsStr}`)
+          .text(clipString(nameStr, width - 24 - yearsWidth))
+        label
+          .append('text')
+          .attr('x', width - 8)
+          .attr('y', top - 6)
+          .attr('text-anchor', 'end')
+          .attr('font-weight', 350)
+          .attr('fill', 'var(--grampsjs-body-font-color-50)')
+          .text(yearsStr)
       } else {
         label
           .append('text')
           .attr('x', 12)
           .attr('y', cy - 2)
-          .attr('font-size', 13)
-          .attr('font-weight', 600)
+          .attr('font-weight', 500)
           .attr('fill', 'var(--grampsjs-body-font-color-90)')
-          .text(nameStr)
+          .text(clipString(nameStr, NAME_COLUMN_WIDTH - 24))
         label
           .append('text')
           .attr('x', 12)
-          .attr('y', cy + 12)
-          .attr('font-size', 11)
+          .attr('y', cy + 13)
+          .attr('font-size', 12)
+          .attr('font-weight', 350)
           .attr('fill', 'var(--grampsjs-body-font-color-50)')
           .text(yearsStr)
       }
 
-      if (skipBar) return
+      if (!bar) return
+      const x0 = scale(bar.start)
+      const x1 = scale(bar.end)
+      const {fades} = bar
 
       // The bar <path> and its sex-accent <rect> are stable, keyed, reused
       // DOM nodes (never removed+recreated across zoom-driven redraws) —
       // only their attributes are updated in place. Everything else in the
-      // group (fades, end/child/marriage markers) is cheap to rebuild every
-      // frame and isn't what a drag gesture is usually anchored to.
-      // Destroying the exact element a touch/pointer drag started on (as a
-      // blanket per-frame redraw used to do) silently ends that gesture
-      // after the first move on some browsers — panning only ever advanced
-      // by the first ~20px when the drag started on a bar.
-      let g = gBars.select(`g[data-handle="${person.handle}"]`)
+      // group (outlines, markers) is cheap to rebuild every frame and isn't
+      // what a drag gesture is usually anchored to. Destroying the exact
+      // element a touch/pointer drag started on (as a blanket per-frame
+      // redraw used to do) silently ends that gesture after the first move
+      // on some browsers. The bars are keyed by the position in the tree,
+      // as a person can appear more than once.
+      let g = gBars.select(`g[data-node="${node.id}"]`)
       if (g.empty()) {
-        g = gBars.append('g').attr('data-handle', person.handle)
+        g = gBars.append('g').attr('data-node', node.id)
+        g.append('defs')
         g.append('path').attr('class', 'bar')
-        g.append('rect').attr('class', 'sex-accent').style('pointer-events', 'none')
+        g.append('rect')
+          .attr('class', 'sex-accent')
+          .style('pointer-events', 'none')
       } else {
-        g.selectAll('.fade, .end-icon, .end-age, .kid-icon, .kid-age, .marriage-icon').remove()
+        g.selectAll(
+          '.outline, .end-age, .kid-symbol, .kid-age, .marriage-symbol'
+        ).remove()
       }
 
+      // The fill and the sex accent fade, the outline stays. The outline is
+      // dashed where the dates are uncertain.
+      const defs = g.select('defs')
+      defs.selectAll('*').remove()
+      const fillId = `${uid}-fill-${node.id}`
+      const accentId = `${uid}-accent-${node.id}`
+      setFadeGradient(
+        defs
+          .append('linearGradient')
+          .attr('id', fillId)
+          .attr('gradientUnits', 'userSpaceOnUse'),
+        BAR_FILL,
+        x0,
+        x1,
+        fades,
+        scale
+      )
+      setFadeGradient(
+        defs
+          .append('linearGradient')
+          .attr('id', accentId)
+          .attr('gradientUnits', 'userSpaceOnUse'),
+        color,
+        x0,
+        x1,
+        fades,
+        scale
+      )
+
+      const d = barPath(x0, x1, top, bot, !alive)
+      const bio = `${nameStr}, ${yearsStr}`
+      const select = () =>
+        fireEvent(g.node(), 'pedigree:person-selected', {
+          grampsId: person.gramps_id,
+        })
       g.select('path.bar')
-        .attr('d', barPath(x0, x1, top, bot, !alive))
-        .attr('fill', BAR_FILL)
-        .attr('stroke', 'var(--grampsjs-body-font-color-20)')
-        .attr('stroke-width', 1)
+        .attr('d', d)
+        .attr('fill', `url(#${fillId})`)
+        .attr('stroke', 'none')
+        .attr('tabindex', 0)
+        .attr('role', 'link')
+        .attr('aria-label', bio)
+        .style('pointer-events', 'all')
         .style('cursor', 'pointer')
-        .on('click', function () {
-          fireEvent(this, 'pedigree:person-selected', {
-            grampsId: person.gramps_id,
-          })
+        .on('click', select)
+        .on('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            select()
+          }
         })
         .on('mouseenter', function () {
           if (!isHoverDevice()) return
@@ -455,6 +708,30 @@ export function LifespanChart(
           }
         })
 
+      const dashed = mergeRanges(
+        fades.map(({from, to}) => [
+          Math.max(x0, scale(from)),
+          Math.min(x1, scale(to)),
+        ])
+      )
+      const solid = complementRanges(dashed, x0, x1)
+      const outline = (cls, ranges, dasharray) => {
+        if (!ranges.length) return
+        const clipId = `${uid}-${cls}-${node.id}`
+        setClipRanges(defs, clipId, ranges, top - 2, BAR_H + 4)
+        g.append('path')
+          .attr('class', `outline ${cls}`)
+          .attr('d', d)
+          .attr('fill', 'none')
+          .attr('stroke', 'var(--grampsjs-body-font-color-20)')
+          .attr('stroke-width', 1)
+          .attr('stroke-dasharray', dasharray)
+          .attr('clip-path', `url(#${clipId})`)
+          .style('pointer-events', 'none')
+      }
+      outline('solid', solid, null)
+      outline('dashed', dashed, '3,2')
+
       // sex indicator: a single subtle line along the bottom of the bar,
       // rather than colouring the whole bar
       g.select('rect.sex-accent')
@@ -463,79 +740,61 @@ export function LifespanChart(
         .attr('width', Math.max(0, x1 - x0 - 4))
         .attr('height', 2.5)
         .attr('rx', 1.25)
-        .attr('fill', color)
+        .attr('fill', `url(#${accentId})`)
 
-      fades.forEach(fade => {
-        g.append('rect')
-          .attr('class', 'fade')
-          .attr('x', fade.x0)
-          .attr('y', top)
-          .attr('width', Math.max(0, fade.x1 - fade.x0))
-          .attr('height', BAR_H)
-          .attr('fill', `url(#lifespan-fade-${fade.kind})`)
-          .style('pointer-events', 'none')
-      })
-
-      // end marker: gravestone + age at death, or person + current age
-      if (birthDate) {
-        const endYear = alive
-          ? today.getFullYear()
-          : deathDate
-            ? deathDate.getFullYear()
-            : null
-        if (endYear !== null) {
-          const age = endYear - birthDate.getFullYear()
-          const ageApprox = alive
-            ? isApprox(birth)
-            : isApprox(birth) || isApprox(death)
-          appendMdiIcon(g, alive ? mdiAccountOutline : mdiGraveStone, {
-            x: x1 + 5,
-            y: cy - 6,
-            size: 13,
-            color: 'var(--grampsjs-body-font-color-60)',
-          }).attr('class', 'end-icon')
-          g.append('text')
-            .attr('class', 'end-age')
-            .attr('x', x1 + 20)
-            .attr('y', cy + 4)
-            .attr('font-size', 11)
-            .attr('fill', 'var(--grampsjs-body-font-color-60)')
-            .text((ageApprox ? '~' : '') + age)
-        }
+      // end marker: death symbol and age at death, or the current age. The
+      // age counts from the full dates.
+      const birthParts = birth ? dateParts(birth) : null
+      if (birthParts && (alive || deathDate)) {
+        const age = ageBetween(
+          birthParts,
+          alive ? datePartsOfJsDate(today) : dateParts(death)
+        )
+        const ageApprox = alive
+          ? isApprox(birth)
+          : isApprox(birth) || isApprox(death)
+        g.append('text')
+          .attr('class', 'end-age')
+          .attr('x', x1 + 5)
+          .attr('y', cy + 4.5)
+          .attr('font-size', 12)
+          .attr('fill', 'var(--grampsjs-body-font-color-60)')
+          .text(
+            `${alive ? '' : `${symbols.deathSymbol} `}${
+              ageApprox ? '~' : ''
+            }${age}`
+          )
       }
 
       // birth-of-child markers, using each child's own already-fetched birth
       // date, drawn inside the bar itself rather than floating above it
-      const kids = sortedNodes.filter(
-        n =>
-          n.person?.extended?.primary_parent_family?.father_handle ===
-            person.handle ||
-          n.person?.extended?.primary_parent_family?.mother_handle ===
-            person.handle
-      )
-      kids.forEach(({person: kid}) => {
-        const kidBirth = personDate(kid, 'birth')
-        if (!kidBirth) return
-        const kx = scale(sortvalToDate(kidBirth.sortval))
-        if (kx < x0 + 2 || kx > x1 - 2) return
-        appendMdiIcon(g, mdiBabyCarriage, {
-          x: kx - 11,
-          y: cy - 5,
-          size: 10,
-          color: 'var(--grampsjs-body-font-color-60)',
-        }).attr('class', 'kid-icon')
-        if (birthDate) {
-          const parentAge =
-            sortvalToDate(kidBirth.sortval).getFullYear() - birthDate.getFullYear()
+      edges
+        .filter(e => e.parent.id === node.id)
+        .forEach(({child}) => {
+          const kidBirth = personDate(child.person, 'birth')
+          if (!kidBirth) return
+          const kx = scale(sortvalToDate(kidBirth.sortval))
+          if (kx < x0 + 2 || kx > x1 - 2) return
           g.append('text')
-            .attr('class', 'kid-age')
-            .attr('x', kx + 1)
-            .attr('y', cy + 3)
-            .attr('font-size', 9)
-            .attr('fill', 'var(--grampsjs-body-font-color-60)')
-            .text(parentAge)
-        }
-      })
+            .attr('class', 'kid-symbol')
+            .attr('x', kx - 1)
+            .attr('y', cy + 4.5)
+            .attr('text-anchor', 'end')
+            .attr('font-size', 12)
+            .attr('fill', EVENT_COLOR.birth)
+            .style('pointer-events', 'none')
+            .text(symbols.birthSymbol)
+          if (birthParts) {
+            g.append('text')
+              .attr('class', 'kid-age')
+              .attr('x', kx + 1)
+              .attr('y', cy + 4.5)
+              .attr('font-size', 12)
+              .attr('fill', 'var(--grampsjs-body-font-color-60)')
+              .style('pointer-events', 'none')
+              .text(ageBetween(birthParts, dateParts(kidBirth)))
+          }
+        })
 
       // marriage marker(s), from the secondary family-events lookup
       ;(person?.extended?.families ?? []).forEach(fam => {
@@ -545,54 +804,31 @@ export function LifespanChart(
         if (!marriage?.date?.sortval) return
         const mx = scale(sortvalToDate(marriage.date.sortval))
         if (mx < x0 + 2 || mx > x1 - 2) return
-        appendMdiIcon(g, mdiInfinity, {
-          x: mx - 6,
-          y: cy - 6,
-          size: 12,
-          color: EVENT_COLOR.marriage,
-        }).attr('class', 'marriage-icon')
+        g.append('text')
+          .attr('class', 'marriage-symbol')
+          .attr('x', mx)
+          .attr('y', cy + 4.5)
+          .attr('text-anchor', 'middle')
+          .attr('font-size', 13)
+          .attr('fill', EVENT_COLOR.marriage)
+          .style('pointer-events', 'none')
+          .text(symbols.marriageSymbol)
       })
     })
   }
 
-  // Both gradients paint the page background over the bar at varying
-  // opacity, so an uncertain stretch visually fades toward invisible rather
-  // than just losing its border — "in" becomes visible left-to-right, "out"
-  // is the mirror.
   const defs = svg.append('defs')
-  const fadeIn = defs.append('linearGradient').attr('id', 'lifespan-fade-in')
-  fadeIn
-    .append('stop')
-    .attr('offset', '0')
-    .attr('stop-color', chartPalette.background)
-    .attr('stop-opacity', '1')
-  fadeIn
-    .append('stop')
-    .attr('offset', '1')
-    .attr('stop-color', chartPalette.background)
-    .attr('stop-opacity', '0')
-  const fadeOut = defs.append('linearGradient').attr('id', 'lifespan-fade-out')
-  fadeOut
-    .append('stop')
-    .attr('offset', '0')
-    .attr('stop-color', chartPalette.background)
-    .attr('stop-opacity', '0')
-  fadeOut
-    .append('stop')
-    .attr('offset', '1')
-    .attr('stop-color', chartPalette.background)
-    .attr('stop-opacity', '1')
-
-  const clip = defs.append('clipPath').attr('id', 'lifespan-clip')
+  const clip = defs.append('clipPath').attr('id', `${uid}-clip`)
   clip
     .append('rect')
     .attr('x', plotLeft)
     .attr('y', 0)
-    .attr('width', plotRight - plotLeft)
+    // The end markers of the bars in the right margin are not clipped
+    .attr('width', width - plotLeft - 4)
     .attr('height', totalHeight)
-  gEdges.attr('clip-path', 'url(#lifespan-clip)')
-  gBars.attr('clip-path', 'url(#lifespan-clip)')
-  gToday.attr('clip-path', 'url(#lifespan-clip)')
+  gEdges.attr('clip-path', `url(#${uid}-clip)`)
+  gBars.attr('clip-path', `url(#${uid}-clip)`)
+  gToday.attr('clip-path', `url(#${uid}-clip)`)
 
   drawAxis(x)
   drawFrame(x)
@@ -607,16 +843,26 @@ export function LifespanChart(
       [plotLeft, 0],
       [plotRight, totalHeight],
     ])
-    // Exclude touch entirely: d3-zoom calls preventDefault() on every
-    // touchmove for the whole duration of a gesture it has captured,
-    // regardless of direction, which would permanently block the native
-    // vertical scroll #container relies on for taller-than-viewport trees.
-    // There's no way to let d3-zoom own horizontal touch-drags while still
-    // letting vertical ones through natively, so on touch devices the time
-    // axis is pannable only via pinch... no — via mouse/wheel only for now;
-    // native vertical scrolling wins since browsing generations matters
-    // more than touch-zooming the axis. Revisit if that trade-off is wrong.
-    .filter(event => !event.type.startsWith('touch') && (!event.ctrlKey || event.type === 'wheel') && !event.button)
+    // Plain wheel scrolls the chart, as it is taller than the view, and only
+    // Ctrl/⌘ + wheel zooms. Touch is excluded: d3-zoom calls preventDefault()
+    // on every touchmove of a gesture it has captured, whatever the
+    // direction, which would block the native vertical scrolling. Touch
+    // devices zoom with the zoom buttons instead.
+    .filter(event => {
+      if (event.type.startsWith('touch') || event.button) {
+        return false
+      }
+      if (event.type === 'wheel') {
+        return event.ctrlKey || event.metaKey
+      }
+      return !event.ctrlKey
+    })
+    .wheelDelta(
+      event =>
+        -event.deltaY *
+        (event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002) *
+        (event.ctrlKey || event.metaKey ? 10 : 1)
+    )
     .on('zoom', event => {
       const newScale = event.transform.rescaleX(x)
       drawAxis(newScale)
@@ -628,6 +874,42 @@ export function LifespanChart(
     svg.call(zoomBehavior.transform, initialZoom)
   } else {
     svg.node().__zoom = zoomIdentity
+  }
+
+  // The same actions as the viewport of the other charts, for the buttons and
+  // keys of the tree view. The time axis zooms and moves sideways; moving up
+  // and down scrolls the chart.
+  const transitioned = duration =>
+    duration > 0 ? svg.transition().duration(duration) : svg
+  const rootY = laneY[rootNode.id]
+  svg.node().viewport = {
+    zoomBy(factor, {duration = 0} = {}) {
+      transitioned(duration).call(zoomBehavior.scaleBy, factor)
+    },
+    panBy(dx, dy, {duration = 0} = {}) {
+      const {k} = zoomTransform(svg.node())
+      transitioned(duration).call(zoomBehavior.translateBy, dx / k, 0)
+      svg.node().parentElement?.scrollBy({
+        top: -dy,
+        behavior: duration > 0 ? 'smooth' : 'auto',
+      })
+    },
+    fit({duration = 0} = {}) {
+      transitioned(duration).call(zoomBehavior.transform, zoomIdentity)
+    },
+    // Scrolls the row of the central person to the middle of the view
+    centreRoot({duration = 0} = {}) {
+      const container = svg.node().parentElement
+      if (!container) return
+      const offset =
+        svg.node().getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        container.scrollTop
+      container.scrollTo({
+        top: offset + rootY - container.clientHeight / 2,
+        behavior: duration > 0 ? 'smooth' : 'auto',
+      })
+    },
   }
 
   return svg.node()
