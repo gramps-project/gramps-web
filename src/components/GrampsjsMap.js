@@ -8,6 +8,7 @@ import '@material/web/menu/menu-item'
 import '@material/web/checkbox/checkbox'
 
 import './GrampsjsMapOverlay.js'
+import './GrampsjsMapHeatLegend.js'
 import './GrampsjsMapLayerSwitcher.js'
 import './GrampsjsIcon.js'
 import {fireEvent} from '../util.js'
@@ -188,6 +189,7 @@ class GrampsjsMap extends GrampsjsAppStateMixin(LitElement) {
       css`
         .mapcontainer {
           position: relative;
+          container: map / inline-size;
         }
 
         /* Out of the flow, so the switcher adds no height below the map. */
@@ -196,6 +198,23 @@ class GrampsjsMap extends GrampsjsAppStateMixin(LitElement) {
           left: 10px;
           bottom: 10px;
           z-index: 1;
+        }
+
+        /* Right of the layer button, on its level. */
+        .map-heat-legend {
+          position: absolute;
+          left: 54px;
+          bottom: 10px;
+          z-index: 1;
+        }
+
+        /* Narrow maps show the attribution over the whole width until the
+           map is moved, so the legend sits above the layer button. */
+        @container map (max-width: 639px) {
+          .map-heat-legend {
+            left: 10px;
+            bottom: 54px;
+          }
         }
 
         .maplibregl-ctrl-group {
@@ -235,6 +254,12 @@ class GrampsjsMap extends GrampsjsAppStateMixin(LitElement) {
         <div id="${this.mapid}" style="z-index: 0; width: 100%; height: 100%;">
           <slot @slotchange="${this._onSlotChange}"> </slot>
         </div>
+        ${this.heatLegend
+          ? html`<grampsjs-map-heat-legend
+              class="map-heat-legend"
+              .appState="${this.appState}"
+            ></grampsjs-map-heat-legend>`
+          : ''}
         ${this.layerSwitcher ? this._renderLayerSwitcher() : html`<div></div>`}
       </div>
     `
@@ -247,6 +272,8 @@ class GrampsjsMap extends GrampsjsAppStateMixin(LitElement) {
           .appState="${this.appState}"
           .overlays="${this.overlays}"
           .currentStyle="${this.mapStyle}"
+          .placesMode="${this.placesMode}"
+          .heatmapSettings="${this.heatmapSettings}"
           year="${this.year}"
           @map:layerchange="${this._handleLayerChange}"
           @map:overlay-toggle="${this._handleOverlayToggle}"
@@ -274,6 +301,13 @@ class GrampsjsMap extends GrampsjsAppStateMixin(LitElement) {
       // The map style to show: 'base' or 'ohm'. The layer switcher sets it
       // too; the map applies it once the style JSON is fetched.
       mapStyle: {type: String},
+      // How the places show, for the layer switcher: 'points' or 'heatmap'.
+      // Empty on maps without a choice.
+      placesMode: {type: String},
+      // The heat map settings for the layer switcher: {radius, intensity}.
+      heatmapSettings: {type: Object},
+      // Whether to show the legend of the heat map.
+      heatLegend: {type: Boolean},
       _map: {type: Object},
     }
   }
@@ -294,6 +328,9 @@ class GrampsjsMap extends GrampsjsAppStateMixin(LitElement) {
     this.overlays = []
     this.layerSwitcher = false
     this.mapStyle = MAP_STYLE_BASE
+    this.placesMode = ''
+    this.heatmapSettings = {}
+    this.heatLegend = false
     this._mediaQuery = undefined
     // Style JSON requests by URL.
     this._styleRequests = new Map()
