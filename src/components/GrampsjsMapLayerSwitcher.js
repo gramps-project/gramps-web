@@ -402,11 +402,7 @@ class GrampsjsMapLayerSwitcher extends GrampsjsAppStateMixin(LitElement) {
     const settings = this.heatmapSettings ?? {}
     return html`
       <div class="heat-settings">
-        ${this._renderHeatmapSlider(
-          'radius',
-          this._('Radius'),
-          settings.radius
-        )}
+        ${this._renderHeatmapSlider('radius', this._('Size'), settings.radius)}
         ${this._renderHeatmapSlider(
           'intensity',
           this._('Intensity'),
