@@ -193,3 +193,179 @@ describe('appState.apiGet progress counter', () => {
     expect(await countCounterEvents({background: true})).to.deep.equal([])
   })
 })
+
+describe('appState date format requests', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    localStorage.removeItem('grampsjs_settings')
+  })
+
+  it('sends the German date format only to supporting API versions', async () => {
+    localStorage.setItem('grampsjs_settings', JSON.stringify({lang: 'de'}))
+    const fetchMock = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: () => Promise.resolve({}),
+      headers: {get: () => null},
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const appState = getInitialAppState()
+    appState.setDateFormatOptions('de', [
+      ...Array.from({length: 6}, (_, format) => ({
+        format,
+        label: `Format ${format}`,
+      })),
+      {format: 6, label: 'German format'},
+    ])
+    appState.setApiVersion('3.26.0')
+    await appState.apiGet('/api/people/?locale=de&profile=all')
+
+    expect(fetchMock.mock.calls[0][0]).to.contain('date_format=6')
+  })
+
+  it('does not send the new query parameter to older API versions', async () => {
+    localStorage.setItem('grampsjs_settings', JSON.stringify({lang: 'de'}))
+    const fetchMock = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: () => Promise.resolve({}),
+      headers: {get: () => null},
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const appState = getInitialAppState()
+    appState.setApiVersion('3.25.3')
+    await appState.apiGet('/api/people/?locale=de&profile=all')
+
+    expect(fetchMock.mock.calls[0][0]).not.to.contain('date_format=')
+  })
+
+  it('does not send an unsupported German-only format for another language', async () => {
+    localStorage.setItem(
+      'grampsjs_settings',
+      JSON.stringify({lang: 'en', dateFormat: 6})
+    )
+    const fetchMock = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: () => Promise.resolve({}),
+      headers: {get: () => null},
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const appState = getInitialAppState()
+    appState.setApiVersion('3.26.0')
+    await appState.apiGet('/api/people/?profile=all')
+
+    expect(fetchMock.mock.calls[0][0]).not.to.contain('date_format=')
+  })
+
+  it('does not send a format that the selected locale does not provide', async () => {
+    localStorage.setItem(
+      'grampsjs_settings',
+      JSON.stringify({lang: 'sv', dateFormat: 4})
+    )
+    const fetchMock = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: () => Promise.resolve({}),
+      headers: {get: () => null},
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const appState = getInitialAppState()
+    appState.setDateFormatOptions(
+      'sv',
+      Array.from({length: 4}, (_, format) => ({
+        format,
+        label: `Format ${format}`,
+      }))
+    )
+    appState.setApiVersion('3.26.0')
+    await appState.apiGet('/api/people/?profile=all')
+
+    expect(fetchMock.mock.calls[0][0]).not.to.contain('date_format=')
+  })
+
+  it('validates formats against an endpoint locale override', async () => {
+    localStorage.setItem(
+      'grampsjs_settings',
+      JSON.stringify({lang: 'de', dateFormat: 3})
+    )
+    const fetchMock = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: () => Promise.resolve({}),
+      headers: {get: () => null},
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const appState = getInitialAppState()
+    appState.setDateFormatOptions(
+      'sv',
+      Array.from({length: 4}, (_, format) => ({
+        format,
+        label: `Swedish format ${format}`,
+      }))
+    )
+    appState.setDateFormatOptions('de', [
+      ...Array.from({length: 6}, (_, format) => ({
+        format,
+        label: `Format ${format}`,
+      })),
+      {format: 6, label: 'German format'},
+    ])
+    appState.setApiVersion('3.26.0')
+    await appState.apiGet('/api/people/?locale=sv')
+
+    expect(fetchMock.mock.calls[0][0]).not.to.contain('date_format=')
+  })
+
+  it('loads the format options for a locale before using its selected format', async () => {
+    localStorage.setItem(
+      'grampsjs_settings',
+      JSON.stringify({lang: 'sv', dateFormat: 3})
+    )
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            locale: 'sv',
+            formats: Array.from({length: 4}, (_, format) => ({
+              number: format,
+              name: `Format ${format}`,
+              example: `Example ${format}`,
+            })),
+          }),
+        headers: {get: () => null},
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        json: () => Promise.resolve({}),
+        headers: {get: () => null},
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const appState = getInitialAppState()
+    appState.setApiVersion('3.26.0')
+    const formatResult = await appState.loadDateFormatOptions('sv')
+    await appState.apiGet('/api/people/')
+
+    expect(formatResult.data.formats).toHaveLength(4)
+    expect(appState.getDateFormatOptions('sv')).to.deep.equal([
+      {format: 0, label: 'Format 0', example: 'Example 0'},
+      {format: 1, label: 'Format 1', example: 'Example 1'},
+      {format: 2, label: 'Format 2', example: 'Example 2'},
+      {format: 3, label: 'Format 3', example: 'Example 3'},
+    ])
+    expect(fetchMock.mock.calls[0][0]).to.contain(
+      '/api/date-formats/?locale=sv'
+    )
+    expect(fetchMock.mock.calls[1][0]).to.contain('date_format=3')
+  })
+})
