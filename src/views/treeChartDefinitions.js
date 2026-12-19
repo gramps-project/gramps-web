@@ -12,6 +12,7 @@ import {hasConnectionRule} from '../components/GrampsjsPersonRelationship.js'
 import '../components/GrampsjsFanChart.js'
 import '../components/GrampsjsFormSelectObject.js'
 import '../components/GrampsjsIcon.js'
+import '../components/GrampsjsLifespanChart.js'
 import '../components/GrampsjsRelationshipChart.js'
 import '../components/GrampsjsTooltip.js'
 import '../components/GrampsjsTreeChart.js'
@@ -462,6 +463,32 @@ export const chartDefinitions = {
       </grampsjs-fan-chart>
     `,
     renderControls: renderFanColorControls,
+  },
+
+  // Lifespans of the ancestors on one time axis. It draws its own axis, so it
+  // has no zoom controls and no export, and no people can be added to it.
+  lifespan: {
+    settings: [
+      ancestorsSetting('lifespanChartAnc', 3),
+      nameDisplayFormatSetting('lifespanChartNameDisplayFormat'),
+    ],
+    editable: false,
+    zoomable: false,
+    exportable: false,
+    request: (grampsId, {ancestors}) => ({
+      rules: treeRules(grampsId, ancestors + 1, 1),
+      extend: treeExtend,
+    }),
+    render: ({grampsId, values, data, appState}) => html`
+      <grampsjs-lifespan-chart
+        grampsId=${grampsId}
+        depth=${values.ancestors + 1}
+        .data=${data}
+        .appState="${appState}"
+        nameDisplayFormat=${values.nameDisplayFormat}
+      >
+      </grampsjs-lifespan-chart>
+    `,
   },
 }
 
