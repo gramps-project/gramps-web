@@ -73,7 +73,9 @@ class GrampsjsTaskBoard extends GrampsjsAppStateMixin(LitElement) {
             var(--md-sys-color-surface-container-highest) 70%,
             var(--md-sys-color-surface)
           );
+          /* inside the column, as the scrolling board clips what is outside */
           outline: 2px solid transparent;
+          outline-offset: -2px;
           transition: outline-color 0.1s;
         }
 
