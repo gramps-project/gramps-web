@@ -1,11 +1,13 @@
 import {LitElement, css, html, nothing} from 'lit'
 import {classMap} from 'lit/directives/class-map.js'
+import {styleMap} from 'lit/directives/style-map.js'
 import {
   mdiAlertCircleOutline,
-  mdiChevronRight,
+  mdiClose,
   mdiFilter,
   mdiFilterCogOutline,
   mdiFilterOff,
+  mdiMenuDown,
 } from '@mdi/js'
 
 import {sharedStyles} from '../SharedStyles.js'
@@ -30,10 +32,12 @@ import {renderIconSvg} from '../icons.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
 import {fireEvent, clickKeyHandler} from '../util.js'
 import {
+  chipLabel,
   findSection,
   indexedRule,
   pillLabel,
   removePill,
+  rulesEqual,
   sectionRules,
   setSectionRules,
   textFilter,
@@ -44,11 +48,35 @@ import {pillsToTree, treeToFilters, treeToPills} from '../filterBuilder.js'
 // demand
 const GOQL_SECTION = textFilter(s => s, {label: 'GOQL', rule: 'MatchesQuery'})
 
+// The left edge of a popover below an anchor at `anchorLeft`, moved left as
+// far as needed to keep it inside a container of `containerWidth`
+export function popoverLeft(anchorLeft, popoverWidth, containerWidth) {
+  return Math.max(0, Math.min(anchorLeft, containerWidth - popoverWidth))
+}
+
+// Whether a key event with the composed `path` comes from a dialog inside
+// `container`, e.g. an object picker opened by a filter editor
+export function keyFromNestedDialog(path, container) {
+  const end = path.indexOf(container)
+  const inside = end === -1 ? path : path.slice(0, end)
+  return inside.some(
+    node =>
+      node?.localName === 'dialog' ||
+      node?.localName === 'md-dialog' ||
+      node?.getAttribute?.('role') === 'dialog'
+  )
+}
+
 export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
     return [
       sharedStyles,
       css`
+        :host {
+          display: block;
+          position: relative;
+        }
+
         .filtermenu {
           display: flex;
           align-items: center;
@@ -94,46 +122,86 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
           display: none;
         }
 
-        #filter-container {
-          padding-top: 12px;
-        }
-
         .sections {
-          margin: 12px 0 20px 0;
-        }
-
-        summary {
           display: flex;
           align-items: center;
-          gap: 2px;
-          padding: 8px 0;
-          cursor: pointer;
-          list-style: none;
-          user-select: none;
+          flex-wrap: wrap;
+          gap: 8px;
+          padding: 12px 0 4px 0;
         }
 
-        summary::-webkit-details-marker {
-          display: none;
+        .section-chip {
+          display: inline-flex;
+          align-items: stretch;
+          height: 36px;
+          max-width: 100%;
+          box-sizing: border-box;
+          border: 1px solid var(--md-sys-color-outline-variant);
+          border-radius: 8px;
+          color: var(--mdc-theme-primary);
+          overflow: hidden;
         }
 
-        summary grampsjs-icon {
-          flex: none;
-          transition: transform 0.15s;
+        .section-chip.active {
+          border-color: transparent;
+          background-color: var(--mdc-theme-primary);
+          color: var(--mdc-theme-on-primary);
         }
 
-        details[open] summary grampsjs-icon {
-          transform: rotate(90deg);
-        }
-
-        .section-label {
-          flex: none;
+        .section-chip button {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          min-width: 0;
+          margin: 0;
+          padding: 0 8px 0 14px;
+          border: none;
+          background: none;
+          color: inherit;
+          font-family: inherit;
           font-size: 14px;
           font-weight: 500;
-          color: var(--mdc-theme-primary);
+          cursor: pointer;
         }
 
-        .section-content {
-          padding: 4px 0 16px 22px;
+        .section-chip button.clear {
+          padding: 0 10px 0 4px;
+        }
+
+        .section-chip button:hover {
+          background-color: color-mix(in srgb, currentColor 8%, transparent);
+        }
+
+        .section-chip button:focus-visible {
+          outline: 2px solid currentColor;
+          outline-offset: -4px;
+          border-radius: 8px;
+        }
+
+        .section-chip .label {
+          max-width: 260px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .popover {
+          position: absolute;
+          z-index: 20;
+          box-sizing: border-box;
+          width: max-content;
+          min-width: min(260px, 100%);
+          max-width: min(440px, 100%);
+          padding: 16px;
+          border-radius: 12px;
+          background-color: var(--md-sys-color-surface-container);
+          color: var(--md-sys-color-on-surface);
+          box-shadow: 0 2px 6px 2px rgba(0, 0, 0, 0.15),
+            0 1px 2px rgba(0, 0, 0, 0.3);
+        }
+
+        .popover:focus {
+          outline: none;
         }
 
         .advanced {
@@ -141,7 +209,6 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
           align-items: center;
           flex-wrap: wrap;
           gap: 8px;
-          margin: 8px 0 16px 0;
           font-size: 14px;
         }
       `,
@@ -166,6 +233,9 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
       _pills: {type: Array},
       // the filter of the condition builder while the facets can't show it
       _tree: {type: Object},
+      // the id of the section whose popover is open, or ''
+      _openId: {type: String},
+      _popoverStyle: {type: Object},
     }
   }
 
@@ -179,6 +249,28 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
     this._goqlErrorHidden = false
     this._pills = []
     this._tree = null
+    this._openId = ''
+    this._popoverStyle = {}
+    this._handleOutsidePointer = this._handleOutsidePointer.bind(this)
+    this._placePopover = this._placePopover.bind(this)
+  }
+
+  connectedCallback() {
+    super.connectedCallback()
+    document.addEventListener('pointerdown', this._handleOutsidePointer)
+    window.addEventListener('resize', this._placePopover)
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('pointerdown', this._handleOutsidePointer)
+    window.removeEventListener('resize', this._placePopover)
+    super.disconnectedCallback()
+  }
+
+  // Keeps the open popover at its chip, which moves when chips change
+  updated(changed) {
+    super.updated(changed)
+    this._placePopover()
   }
 
   // the view's sections and the GOQL section
@@ -246,30 +338,35 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
         >
         <slot name="trailing"></slot>
       </div>
-      ${this._hasChips
-        ? html`<div class="chips">${this._renderFilterChips()}</div>`
+      ${this.open ? this._renderSections() : this._renderActiveFilters()}
+      ${this._openId ? this._renderPopover() : nothing}
+      ${this.namespace
+        ? html`<grampsjs-filter-builder
+            .appState="${this.appState}"
+            namespace="${this.namespace}"
+            @filter-builder:apply="${this._handleBuilderApply}"
+          ></grampsjs-filter-builder>`
         : nothing}
-      <div id="filter-container" class="${classMap({hidden: !this.open})}">
-        <div
-          class="sections"
-          @filter-section:change="${this._handleSectionChange}"
-        >
-          ${this._tree === null
-            ? html`${this.definitions.map(section =>
-                this._renderSection(section)
-              )}
-              ${this.nogoql
-                ? nothing
-                : this._renderDetails(
-                    GOQL_SECTION.id,
-                    GOQL_SECTION.label,
-                    this._renderGoql()
-                  )}`
-            : html`${this._renderAdvancedNotice()}
-              ${this.definitions
-                .filter(section => section.local)
-                .map(section => this._renderSection(section))}`}
-        </div>
+    `
+  }
+
+  // The active filters, while the sections are closed
+  _renderActiveFilters() {
+    return this._hasChips
+      ? html`<div class="chips">${this._renderFilterChips()}</div>`
+      : nothing
+  }
+
+  // A chip for each section. While the condition builder holds the filter,
+  // only the local sections can be used.
+  _renderSections() {
+    const all = this.nogoql ? this.definitions : this._sections
+    const sections =
+      this._tree === null ? all : all.filter(section => section.local)
+    return html`
+      <div class="sections" role="group" aria-label="${this._('filter')}">
+        ${this._tree === null ? nothing : this._renderAdvancedNotice()}
+        ${sections.map(section => this._renderSectionChip(section))}
         ${this.namespace && this._tree === null
           ? html`<md-text-button @click="${this._openBuilder}">
               <grampsjs-icon
@@ -281,13 +378,73 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
             </md-text-button>`
           : nothing}
       </div>
-      ${this.namespace
-        ? html`<grampsjs-filter-builder
-            .appState="${this.appState}"
-            namespace="${this.namespace}"
-            @filter-builder:apply="${this._handleBuilderApply}"
-          ></grampsjs-filter-builder>`
-        : nothing}
+    `
+  }
+
+  _renderSectionChip(section) {
+    const rules = sectionRules(this._pills, section.id)
+    const active = rules.length > 0
+    const label = chipLabel(s => this._(s), section, rules)
+    return html`
+      <span class="${classMap({'section-chip': true, active})}">
+        <button
+          class="open"
+          type="button"
+          data-section="${section.id}"
+          aria-haspopup="dialog"
+          aria-expanded="${this._openId === section.id ? 'true' : 'false'}"
+          title="${active ? label : nothing}"
+          @click="${() => this._toggleSection(section.id)}"
+        >
+          <span class="label">${label}</span>
+          ${active
+            ? nothing
+            : html`<grampsjs-icon
+                path="${mdiMenuDown}"
+                width="18"
+                height="18"
+                color="currentColor"
+              ></grampsjs-icon>`}
+        </button>
+        ${active
+          ? html`<button
+              class="clear"
+              type="button"
+              aria-label="${this._('Clear')}: ${section.label}"
+              @click="${() => this._clearSection(section.id)}"
+            >
+              <grampsjs-icon
+                path="${mdiClose}"
+                width="16"
+                height="16"
+                color="currentColor"
+              ></grampsjs-icon>
+            </button>`
+          : nothing}
+      </span>
+    `
+  }
+
+  _renderPopover() {
+    const section = findSection(this._sections, this._openId)
+    if (!section) {
+      return nothing
+    }
+    const rules = sectionRules(this._pills, section.id)
+    return html`
+      <div
+        class="popover"
+        role="dialog"
+        aria-label="${section.label}"
+        tabindex="-1"
+        style="${styleMap(this._popoverStyle)}"
+        @keydown="${this._handlePopoverKey}"
+        @filter-section:change="${this._handleSectionChange}"
+      >
+        ${section === GOQL_SECTION
+          ? this._renderGoql()
+          : this._renderSectionContent(section, rules)}
+      </div>
     `
   }
 
@@ -334,35 +491,6 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
         ?monospace="${isGoql}"
         @filter-chip:clear="${() => this._removePill(i)}"
       ></grampsjs-filter-chip>
-    `
-  }
-
-  _renderSection(section) {
-    const rules = sectionRules(this._pills, section.id)
-    return this._renderDetails(
-      section.id,
-      section.label,
-      html`<div class="section-content" data-section="${section.id}">
-        ${this._renderSectionContent(section, rules)}
-      </div>`
-    )
-  }
-
-  // eslint-disable-next-line class-methods-use-this
-  _renderDetails(id, label, content) {
-    return html`
-      <details data-section="${id}">
-        <summary>
-          <grampsjs-icon
-            path="${mdiChevronRight}"
-            height="20"
-            width="20"
-            color="var(--mdc-theme-primary)"
-          ></grampsjs-icon>
-          <span class="section-label">${label}</span>
-        </summary>
-        ${content}
-      </details>
     `
   }
 
@@ -416,7 +544,7 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
 
   _renderGoql() {
     return html`
-      <div class="section-content" id="input-goql-container">
+      <div id="input-goql-container">
         <grampsjs-goql-input
           id="input-goql"
           label="${GOQL_SECTION.label}"
@@ -446,8 +574,105 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
 
   _handleSectionChange(e) {
     e.stopPropagation()
-    const {section} = e.target.closest('.section-content').dataset
-    this._setPills(setSectionRules(this._pills, section, e.detail.rules))
+    const id = this._openId
+    if (!rulesEqual(e.detail.rules, sectionRules(this._pills, id))) {
+      this._setPills(setSectionRules(this._pills, id, e.detail.rules))
+    }
+  }
+
+  _clearSection(id) {
+    if (this._openId === id) {
+      this._closePopover({apply: false})
+    }
+    this._setPills(setSectionRules(this._pills, id, []))
+  }
+
+  async _toggleSection(id) {
+    const wasOpen = this._openId === id
+    this._closePopover()
+    if (wasOpen) {
+      return
+    }
+    // measured while hidden, then placed
+    this._popoverStyle = {visibility: 'hidden', left: '0px', top: '0px'}
+    this._openId = id
+    await this.updateComplete
+    this._placePopover()
+    await this.updateComplete
+    this.renderRoot.querySelector('.popover')?.focus({preventScroll: true})
+  }
+
+  get _openChip() {
+    return this.renderRoot?.querySelector(
+      `button.open[data-section="${CSS.escape(this._openId)}"]`
+    )
+  }
+
+  _placePopover() {
+    const popover = this.renderRoot?.querySelector('.popover')
+    const chip = popover && this._openChip
+    if (!chip) {
+      return
+    }
+    const host = this.getBoundingClientRect()
+    const anchor = chip.getBoundingClientRect()
+    const left = popoverLeft(
+      anchor.left - host.left,
+      popover.offsetWidth,
+      host.width
+    )
+    const style = {
+      left: `${left}px`,
+      top: `${anchor.bottom - host.top + 4}px`,
+    }
+    if (
+      style.left !== this._popoverStyle.left ||
+      style.top !== this._popoverStyle.top ||
+      this._popoverStyle.visibility
+    ) {
+      this._popoverStyle = style
+    }
+  }
+
+  // Closes the popover. With `apply`, the years and text editors first
+  // apply input that still waits for the typing to end.
+  _closePopover({apply = true, focus = false} = {}) {
+    if (!this._openId) {
+      return
+    }
+    if (apply && this._openId !== GOQL_SECTION.id) {
+      this.renderRoot
+        .querySelector('.popover')
+        ?.firstElementChild?._applyInput?.()
+    }
+    const chip = this._openChip
+    this._openId = ''
+    if (focus) {
+      chip?.focus()
+    }
+  }
+
+  _handlePopoverKey(e) {
+    if (
+      e.key === 'Escape' &&
+      !e.defaultPrevented &&
+      !keyFromNestedDialog(e.composedPath(), e.currentTarget)
+    ) {
+      e.stopPropagation()
+      this._closePopover({focus: true})
+    }
+  }
+
+  // A click outside the popover and its chip closes the popover
+  _handleOutsidePointer(e) {
+    if (!this._openId) {
+      return
+    }
+    const path = e.composedPath()
+    const popover = this.renderRoot.querySelector('.popover')
+    if (!path.includes(popover) && !path.includes(this._openChip)) {
+      this._closePopover()
+    }
   }
 
   _removePill(i) {
@@ -460,6 +685,7 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
   }
 
   _openBuilder() {
+    this._closePopover()
     const serverPills = this._pills.filter(pill => !this._isLocal(pill))
     this.renderRoot
       .querySelector('grampsjs-filter-builder')
@@ -531,26 +757,13 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
     }
   }
 
-  async _handleFilterButton() {
+  _handleFilterButton() {
+    this._closePopover()
     this.open = !this.open
-    if (this.open) {
-      await this.updateComplete
-      this._expandActiveSections()
-    }
-  }
-
-  // Expands the sections with active filters and leaves the others as they are
-  _expandActiveSections() {
-    this.renderRoot.querySelectorAll('details').forEach(details => {
-      const {section} = details.dataset
-      if (sectionRules(this._pills, section).length > 0) {
-        // eslint-disable-next-line no-param-reassign
-        details.open = true
-      }
-    })
   }
 
   _handleFilterOff() {
+    this._closePopover({apply: false})
     this._pills = []
     this._tree = null
     this._clearGoqlForm()
