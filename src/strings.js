@@ -937,6 +937,7 @@ export const grampsStrings = [
   'Turkey',
   'Turkish',
   'Type',
+  'Type of graph',
   'Ukraine',
   'Ukrainian',
   'Underline call name in first names / add call name to first name',

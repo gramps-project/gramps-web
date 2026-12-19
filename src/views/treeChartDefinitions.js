@@ -429,11 +429,11 @@ export const chartDefinitions = {
       {
         name: 'mode',
         key: 'fanChartMode',
-        label: 'Mode',
+        label: 'Type of graph',
         type: 'select',
         options: [
-          {value: 'full', label: 'Full circle'},
-          {value: 'half', label: 'Half circle'},
+          {value: 'full', label: 'full circle'},
+          {value: 'half', label: 'half circle'},
         ],
         default: 'full',
       },
