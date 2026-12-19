@@ -89,6 +89,8 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
       optionsDict: {type: Array},
       optionsHelp: {type: Array},
       optionsLabels: {type: Object},
+      // translations of the option labels and help texts, by original
+      strings: {type: Object},
       _options: {type: Object},
     }
   }
@@ -98,6 +100,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     this.optionsDict = []
     this.optionsHelp = []
     this.optionsLabels = {}
+    this.strings = {}
     this._options = {}
   }
 
@@ -190,12 +193,18 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     const label = this.optionsLabels?.[key]
     const description = this.optionsHelp[key]?.[1]
     if (!label) {
-      return description ? this._(description) : key
+      return description ? this._t(description) : key
     }
-    const help = description && description !== label ? this._(description) : ''
-    return html`${this._(label).replace(/\s*\n\s*/g, ' ')}${help
+    const help =
+      description && description !== label ? this._t(description) : ''
+    return html`${this._t(label).replace(/\s*\n\s*/g, ' ')}${help
       ? html`<span class="help">${help}</span>`
       : ''}`
+  }
+
+  // A text of the report in the user's language
+  _t(text) {
+    return this.strings?.[text] ?? this._(text)
   }
 
   _renderOption(key) {

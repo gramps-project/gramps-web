@@ -1,6 +1,7 @@
 import {describe, it, expect} from 'vitest'
 import {render} from 'lit'
 import '../../src/components/GrampsjsReportOptions.js'
+import {reportTexts} from '../../src/util.js'
 
 const optionsDict = {
   compress_tree: true,
@@ -179,5 +180,41 @@ describe('report option labels', () => {
     const label = renderLabel(el, 'compress_tree')
     expect(label.textContent).to.include('Compress')
     expect(label.querySelector('.help')).to.equal(null)
+  })
+})
+
+describe('report texts', () => {
+  it('collects the description, labels and help texts once each', () => {
+    expect(
+      reportTexts({
+        description: 'Shows charts.',
+        options_labels: {a: 'Birth year', b: 'Death year', c: ''},
+        options_help: {
+          a: ['', 'Include charts with indicated data.', ['True', 'False']],
+          b: ['', 'Include charts with indicated data.', ['True', 'False']],
+        },
+      })
+    ).to.deep.equal([
+      'Shows charts.',
+      'Birth year',
+      'Death year',
+      'Include charts with indicated data.',
+    ])
+  })
+
+  it('returns nothing for a report without texts', () => {
+    expect(reportTexts({})).to.deep.equal([])
+  })
+})
+
+describe('translated report texts', () => {
+  it('shows the translations loaded with the report', () => {
+    const el = makeElement()
+    el.optionsLabels = {compress_tree: 'Compress tree'}
+    el.strings = {'Compress tree': 'Baum verdichten', Compress: 'Verdichten'}
+    const container = document.createElement('div')
+    render(el._label('compress_tree'), container)
+    expect(container.textContent).to.contain('Baum verdichten')
+    expect(container.textContent).to.contain('Verdichten')
   })
 })

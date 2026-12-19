@@ -103,6 +103,18 @@ export function personAndFamilyEventHandles(person) {
   return [...new Set(refs.map(ref => ref.ref).filter(Boolean))]
 }
 
+// The texts of a report that the form shows: its description and the label
+// and help text of each option. Report options come from Gramps and its
+// addons, so their translations are loaded with the report.
+export function reportTexts(report) {
+  const texts = [
+    report?.description,
+    ...Object.values(report?.options_labels ?? {}),
+    ...Object.values(report?.options_help ?? {}).map(help => help?.[1]),
+  ]
+  return [...new Set(texts.filter(text => typeof text === 'string' && text))]
+}
+
 export function reportSelectItemLabel(
   optionString,
   translate = value => value
