@@ -89,7 +89,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
       optionsDict: {type: Array},
       optionsHelp: {type: Array},
       optionsLabels: {type: Object},
-      // translations of the option labels and help texts, by original
+      // translations of the option labels, help texts and choices, by original
       strings: {type: Object},
       _options: {type: Object},
     }
@@ -117,6 +117,17 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
       })
       this._options = defaults
       fireEvent(this, 'report-options:changed', this._options)
+    }
+  }
+
+  update(changed) {
+    super.update(changed)
+    if (changed.has('strings')) {
+      // As for new app strings (see GrampsjsAppStateMixin), the selects have
+      // to read the text of their selected option again.
+      this.renderRoot
+        .querySelectorAll('md-filled-select')
+        .forEach(select => select.updateValueAndDisplayText?.())
     }
   }
 
@@ -274,7 +285,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
   _renderSelectItem(key, value) {
     const itemValue = reportSelectItemValue(key)
     const selected = itemValue === value
-    const label = reportSelectItemLabel(key, item => this._(item))
+    const label = reportSelectItemLabel(key, item => this._t(item))
     return html`
       <md-select-option value="${itemValue}" ?selected=${selected}>
         <div slot="headline">${label}</div>

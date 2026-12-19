@@ -1,4 +1,4 @@
-import {describe, it, expect} from 'vitest'
+import {describe, it, expect, vi} from 'vitest'
 import {render} from 'lit'
 import '../../src/components/GrampsjsReportOptions.js'
 import {reportTexts} from '../../src/util.js'
@@ -202,6 +202,31 @@ describe('report texts', () => {
     ])
   })
 
+  it('collects the choices that come from Gramps, but no data', () => {
+    expect(
+      reportTexts({
+        options_help: {
+          papero: ['=number', '', ['0\tPortrait', '1\tLandscape']],
+          arrow: ['', '', ['d\t\tDescendants <- Ancestors']],
+          place_format: ['', '', ['-1\tDefault']],
+          structure: ['', '', ['by lineage\tshow people by lineage']],
+          country: ['', '', ['0\t']],
+          papers: ['=name', '', ['Letter', 'A4']],
+          pid: ['', '', ['I0001\tWhite, ', 'I0002\tSmith, Anna']],
+          family_id: ['', '', ['F0001:\tSmith, John, Doe, Jane']],
+          tag: ['', '', ['ToDo\t\tToDo']],
+          width: ['', '', 'A number'],
+        },
+      })
+    ).to.deep.equal([
+      'Portrait',
+      'Landscape',
+      'Descendants <- Ancestors',
+      'Default',
+      'show people by lineage',
+    ])
+  })
+
   it('returns nothing for a report without texts', () => {
     expect(reportTexts({})).to.deep.equal([])
   })
@@ -216,5 +241,24 @@ describe('translated report texts', () => {
     render(el._label('compress_tree'), container)
     expect(container.textContent).to.contain('Baum verdichten')
     expect(container.textContent).to.contain('Verdichten')
+  })
+
+  it('translates the choices and updates the selected one', async () => {
+    const el = makeElement()
+    el.appState = {i18n: {strings: {}, lang: 'de'}}
+    el.optionsDict = {papero: 1}
+    el.optionsHelp = {papero: ['', 'Orientation', ['0\tPortrait', '1\tWide']]}
+    document.body.appendChild(el)
+    await el.updateComplete
+    const select = el.renderRoot.querySelector('md-filled-select')
+    const refresh = vi.fn()
+    select.updateValueAndDisplayText = refresh
+    el.strings = {Portrait: 'Hochformat', Wide: 'Breit'}
+    await el.updateComplete
+    expect(
+      [...select.querySelectorAll('[slot=headline]')].map(i => i.textContent)
+    ).to.deep.equal(['Hochformat', 'Breit'])
+    expect(refresh).toHaveBeenCalled()
+    el.remove()
   })
 })
