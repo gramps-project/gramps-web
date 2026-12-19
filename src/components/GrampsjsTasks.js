@@ -30,7 +30,7 @@ import './GrampsjsTooltip.js'
 import './GrampsjsTaskBoard.js'
 import {sharedStyles} from '../SharedStyles.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
-import {fireEvent} from '../util.js'
+import {fireEvent, prettyTimeDiffTimestamp} from '../util.js'
 import {tagFilter, textFilter} from '../filterDefinitions.js'
 import {
   PRIORITY_ICONS,
@@ -39,6 +39,7 @@ import {
   TASK_STATUSES,
   filterTasks,
   priorityLabel,
+  taskAgeLabel,
   sortTasks,
   statusIcon,
   taskAttribute,
@@ -202,6 +203,29 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
 
         grampsjs-tag-chips {
           margin-left: 1em;
+        }
+
+        /* the age is next to the priority, or under the title on narrow
+        screens */
+        .age {
+          font-size: 13px;
+          color: var(--grampsjs-text-secondary-color);
+          white-space: nowrap;
+        }
+
+        .age-narrow {
+          display: none;
+        }
+
+        @media (max-width: 600px) {
+          .age-narrow {
+            display: block;
+            margin-top: 2px;
+          }
+
+          .age-wide {
+            display: none;
+          }
         }
 
         .task-meta {
@@ -819,9 +843,11 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
             >${task.title}</a
           >
           <grampsjs-tag-chips dense .data="${others}"></grampsjs-tag-chips>
+          ${this._renderAge(task, 'age-narrow')}
         </div>
       </div>
       <div class="task-meta">
+        ${this._renderAge(task, 'age-wide')}
         <span class="prio-icon"
           >${this._priorityIcon(taskAttribute(task, 'Priority'), task)}</span
         >
@@ -842,6 +868,22 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
         : ''}
       ${content}
     </div>`
+  }
+
+  // how long ago the task was done or last changed; its tooltip has the
+  // exact time
+  _renderAge(task, cls) {
+    const label = taskAgeLabel(task)
+    if (!label) {
+      return ''
+    }
+    const lang = this.appState?.i18n?.lang || 'en'
+    const time = new Date(task.change * 1000).toLocaleString(
+      lang.replace('_', '-')
+    )
+    return html`<span class="age ${cls}" title="${time}"
+      >${this._(label, prettyTimeDiffTimestamp(task.change, lang))}</span
+    >`
   }
 
   // for editors, the status icon opens the status menu

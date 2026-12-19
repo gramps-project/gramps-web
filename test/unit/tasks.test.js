@@ -5,7 +5,9 @@ import {fireEvent} from '../../src/util.js'
 import {
   filterTasks,
   priorityLabel,
+  shortTaskAge,
   sortTasks,
+  taskAgeLabel,
   taskStatusFilter,
 } from '../../src/taskConstants.js'
 
@@ -578,6 +580,14 @@ describe('GrampsjsTasks done tasks and board', () => {
     expect(cards[1].querySelector('.card-tags')).toBeNull()
   })
 
+  it('shows the short age on the card with details in its tooltip', async () => {
+    const board = await openBoard({data: [tagged]})
+    const card = board.shadowRoot.querySelector('.card')
+    const age = card.querySelector('.card-meta .age')
+    expect(age.textContent.trim()).toBe('16 min')
+    expect(age.title).toMatch(/^changed 16 minutes ago · /)
+  })
+
   it('leaves ToDo out of the tags of list rows', async () => {
     const el = await mount({data: [tagged]})
     const chips = $(el, '.task-item grampsjs-tag-chips')
@@ -681,5 +691,44 @@ describe('GrampsjsTasks groups', () => {
     el._handleSelectAll()
     expect(el._selectedHandles).toEqual(['l', 'n'])
     expect(el._settings.collapsed).toEqual(['status:Open', 'priority:High'])
+  })
+})
+
+describe('shortTaskAge', () => {
+  const NOW = 1_800_000_000_000
+  const ago = seconds => ({change: NOW / 1000 - seconds})
+
+  it('gives the age in the largest whole unit', () => {
+    expect(shortTaskAge(ago(30), 'en', NOW)).toBe('1 min')
+    expect(shortTaskAge(ago(16 * 60), 'en', NOW)).toBe('16 min')
+    expect(shortTaskAge(ago(12 * 3600), 'en', NOW)).toBe('12 hr')
+    expect(shortTaskAge(ago(6 * 86400), 'en', NOW)).toBe('6 days')
+    expect(shortTaskAge(ago(40 * 86400), 'en', NOW)).toBe('1 mth')
+    expect(shortTaskAge(ago(800 * 86400), 'en', NOW)).toBe('2 yrs')
+  })
+
+  it('uses the language of the app, also with an underscore', () => {
+    expect(shortTaskAge(ago(16 * 60), 'de', NOW)).toBe('16 Min.')
+    expect(shortTaskAge(ago(16 * 60), 'pt_BR', NOW)).toBe('16 min')
+  })
+
+  it('is empty without a change time', () => {
+    expect(shortTaskAge({}, 'en', NOW)).toBe('')
+  })
+})
+
+describe('taskAgeLabel', () => {
+  it('says when a done task was done and others were changed', () => {
+    expect(taskAgeLabel(task('a', {status: 'Done', change: 5}))).toBe('done %s')
+    expect(taskAgeLabel(task('b', {status: 'Open', change: 5}))).toBe(
+      'changed %s'
+    )
+    expect(taskAgeLabel(task('c'))).toBe('')
+  })
+
+  it('shows the age in the row', async () => {
+    const change = Date.now() / 1000 - 2 * 24 * 60 * 60
+    const el = await mount({data: [task('a', {status: 'Done', change})]})
+    expect($(el, '.age-wide').textContent).toBe('done 2 days ago')
   })
 })

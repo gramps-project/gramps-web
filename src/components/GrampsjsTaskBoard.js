@@ -16,12 +16,14 @@ import './GrampsjsTagChips.js'
 import './GrampsjsIcon.js'
 import {sharedStyles} from '../SharedStyles.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
-import {fireEvent} from '../util.js'
+import {fireEvent, prettyTimeDiffTimestamp} from '../util.js'
 import {
   PRIORITY_ICONS,
   TASK_PRIORITIES,
   TASK_STATUSES,
   priorityLabel,
+  shortTaskAge,
+  taskAgeLabel,
   statusIcon,
   taskAttribute,
   visibleTaskTags,
@@ -170,6 +172,12 @@ class GrampsjsTaskBoard extends GrampsjsAppStateMixin(LitElement) {
 
         .prio {
           display: inline-flex;
+        }
+
+        .age {
+          font-size: 12px;
+          color: var(--grampsjs-text-secondary-color);
+          white-space: nowrap;
         }
 
         .hidden-done {
@@ -336,9 +344,26 @@ class GrampsjsTaskBoard extends GrampsjsAppStateMixin(LitElement) {
       <div class="card-meta">
         ${this._canEdit ? this._renderStatusButton(task, status) : ''}
         <span class="spacer"></span>
-        ${this._renderPriority(task)}
+        ${this._renderAge(task)} ${this._renderPriority(task)}
       </div>
     </div>`
+  }
+
+  // The short age, e.g. "16 min"; its tooltip has the full age and the
+  // exact time, as the card has no room for them
+  _renderAge(task) {
+    const label = taskAgeLabel(task)
+    if (!label) {
+      return ''
+    }
+    const lang = this.appState?.i18n?.lang || 'en'
+    const details = [
+      this._(label, prettyTimeDiffTimestamp(task.change, lang)),
+      new Date(task.change * 1000).toLocaleString(this._locale),
+    ]
+    return html`<span class="age" title="${details.join(' · ')}"
+      >${shortTaskAge(task, this._locale)}</span
+    >`
   }
 
   _renderStatusButton(task, status) {
