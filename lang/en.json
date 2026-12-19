@@ -546,5 +546,10 @@
   "This note is also attached to other objects. Your changes will show there too.": "This note is also attached to other objects. Your changes will show there too.",
   "Connection to another person": "Connection to another person",
   "Blood relatives only": "Blood relatives only",
-  "No relationship found": "No relationship found"
+  "No relationship found": "No relationship found",
+  "Lifespans": "Lifespans",
+  "Central Person": "Central Person",
+  "Grandparents": "Grandparents",
+  "Great-grandparents": "Great-grandparents",
+  "Generation %s": "Generation %s"
 }
