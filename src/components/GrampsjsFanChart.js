@@ -2,8 +2,7 @@ import {html} from 'lit'
 
 import {FanChart} from '../charts/FanChart.js'
 import {layoutFan} from '../charts/layout/fanLayout.js'
-import {chartTransitionDuration, formatChartName} from '../charts/util.js'
-import {menuSelectionHandler} from '../util.js'
+import {chartTransitionDuration} from '../charts/util.js'
 import {GrampsjsChartBase} from './GrampsjsChartBase.js'
 import {rootRelatives} from './GrampsjsChartRelativesMenu.js'
 
@@ -47,50 +46,37 @@ class GrampsjsFanChart extends GrampsjsChartBase {
           nameDisplayFormat=${this.nameDisplayFormat}
           .appState=${this.appState}
         ></grampsjs-chart-relatives-menu>
-        ${this._renderFamiliesMenu()}
+        <grampsjs-chart-relatives-menu
+          id="families-menu"
+          .relatives=${this._partners()}
+          selected=${this._partnerFamilies().indexOf(this._layout?.family)}
+          event="pedigree:family-selected"
+          @pedigree:family-selected=${e => {
+            this._familyIndex = e.detail.index
+          }}
+          nameDisplayFormat=${this.nameDisplayFormat}
+          .appState=${this.appState}
+        ></grampsjs-chart-relatives-menu>
       </div>
     `
   }
 
-  // The menu of the families of the root person, by their partner
-  _renderFamiliesMenu() {
+  // The families of the root person in the 2-way fan chart
+  _partnerFamilies() {
     const {handle} = this._graph.personByGrampsId(this.grampsId) ?? {}
-    if (!this.family || !handle) {
-      return ''
-    }
-    const families = this._graph.partnerFamilies(handle)
-    const shown = families.indexOf(this._layout?.family)
-    // The partner's handle, and their person once fetched
-    const partners = families.map(family => {
+    return this.family && handle ? this._graph.partnerFamilies(handle) : []
+  }
+
+  // The partner of each family of the root person, `null` if unknown
+  _partners() {
+    const {handle} = this._graph.personByGrampsId(this.grampsId) ?? {}
+    return this._partnerFamilies().map(family => {
       const partner =
         family.father_handle === handle
           ? family.mother_handle
           : family.father_handle
-      return {partner, person: partner && this._graph.person(partner)}
+      return (partner && this._graph.person(partner)) || null
     })
-    return html`
-      <md-menu
-        id="families-menu"
-        positioning="fixed"
-        @close-menu=${menuSelectionHandler(item => {
-          this._familyIndex = Number(item.dataset.index)
-        })}
-      >
-        ${partners.map(
-          ({partner, person}, i) => html`
-            <md-menu-item data-index="${i}" ?selected=${i === shown}>
-              <div slot="headline">
-                ${person
-                  ? formatChartName(person.profile, this.nameDisplayFormat)
-                  : partner
-                  ? ''
-                  : this._('Unknown')}
-              </div>
-            </md-menu-item>
-          `
-        )}
-      </md-menu>
-    `
   }
 
   firstUpdated() {
@@ -140,9 +126,7 @@ class GrampsjsFanChart extends GrampsjsChartBase {
       childrenButton:
         this._children().length > 0 &&
         (!this.family || Boolean(this._layout?.more)),
-      familiesButton:
-        this.family &&
-        this._graph.partnerFamilies(this._layout.nodes[0].handle).length > 1,
+      familiesButton: this._partnerFamilies().length > 1,
       childrenLabel: this._('Children'),
       familiesLabel: this._('Families'),
       unknownLabel: this._('Unknown'),
@@ -169,9 +153,7 @@ class GrampsjsFanChart extends GrampsjsChartBase {
   }
 
   _openFamiliesMenu(e) {
-    const menu = this.renderRoot.getElementById('families-menu')
-    menu.anchorElement = e.target
-    menu.open = true
+    this.renderRoot.getElementById('families-menu').open(e.target)
   }
 }
 
