@@ -229,3 +229,31 @@ describe('renderInlineImages', () => {
     expect(caption.textContent).toBe('M0005')
   })
 })
+
+describe('GrampsjsNoteContent checklist', () => {
+  it('fires checklist:toggle when a checkbox changes', async () => {
+    const el = document.createElement('grampsjs-note-content')
+    el.appState = {i18n: {lang: 'en', strings: {}}}
+    el.checklist = true
+    el.content = '<p>[ ] one<br>\n[x] two</p>'
+    document.body.appendChild(el)
+    await el.updateComplete
+    const events = []
+    el.addEventListener('checklist:toggle', e => events.push(e.detail))
+    const box = el.shadowRoot.querySelector('input[data-index="1"]')
+    box.checked = false
+    box.dispatchEvent(new Event('change', {bubbles: true}))
+    expect(events).toEqual([{index: 1, checked: false, total: 2}])
+    expect(box.nextElementSibling.classList.contains('checked')).toBe(false)
+    el.remove()
+  })
+
+  it('leaves the marks as text without checklist', async () => {
+    const el = document.createElement('grampsjs-note-content')
+    el.content = '<p>[ ] one</p>'
+    document.body.appendChild(el)
+    await el.updateComplete
+    expect(el.shadowRoot.querySelector('input')).toBeNull()
+    el.remove()
+  })
+})

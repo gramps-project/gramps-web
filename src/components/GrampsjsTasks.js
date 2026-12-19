@@ -35,6 +35,7 @@ import {
   taskPriorityFilter,
   taskStatusFilter,
 } from '../taskConstants.js'
+import {saveTaskOrder} from '../taskNav.js'
 
 class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
@@ -232,6 +233,10 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
         // Intl needs `pt-BR` for the app's `pt_BR`
         (this.appState?.i18n?.lang || 'en').replace('_', '-')
       )
+      // the page of a task steps through the list in this order
+      if (this.data.length > 0) {
+        saveTaskOrder(this._tasks)
+      }
       const handles = this._tasks.map(task => task.handle)
       const selected = this._selectedHandles.filter(handle =>
         handles.includes(handle)
