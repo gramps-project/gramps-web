@@ -37,7 +37,11 @@ export function heatWeight(weight, maxWeight) {
 
 // The heat of each place, by the property `weight` of the places.
 export function heatWeights(places) {
-  const maxWeight = Math.max(0, ...places.map(place => place.weight ?? 0))
+  // not Math.max(...weights), which overflows the call stack in large trees
+  const maxWeight = places.reduce(
+    (max, place) => Math.max(max, place.weight ?? 0),
+    0
+  )
   return places.map(place => heatWeight(place.weight ?? 0, maxWeight))
 }
 

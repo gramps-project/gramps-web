@@ -63,6 +63,14 @@ describe('heatWeights', () => {
   it('handles no places', () => {
     expect(heatWeights([])).to.deep.equal([])
   })
+
+  it('handles more places than a function takes arguments', () => {
+    const places = Array.from({length: 200000}, (_, i) => ({weight: i % 50}))
+    const weights = heatWeights(places)
+    expect(weights).to.have.length(200000)
+    expect(weights[0]).to.equal(0)
+    expect(weights[49]).to.equal(1)
+  })
 })
 
 describe('heatmapPaint', () => {
