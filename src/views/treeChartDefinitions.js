@@ -425,25 +425,25 @@ export const chartDefinitions = {
     settings: [
       ancestorsSetting('fanChartAnc', 4),
       nameDisplayFormatSetting('fanChartNameDisplayFormat'),
-      // A half circle of ancestors with the family of the person below
+      // The 2-way fan chart has the family of the person below the ancestors
       {
-        name: 'mode',
-        key: 'fanChartMode',
+        name: 'type',
+        key: 'fanChartType',
         label: 'Fan chart type',
         type: 'select',
         options: [
-          {value: 'full', label: 'Fan Chart'},
-          {value: 'half', label: '2-Way Fan Chart'},
+          {value: 'ancestor', label: 'Fan Chart'},
+          {value: 'twoWay', label: '2-Way Fan Chart'},
         ],
-        default: 'full',
+        default: 'ancestor',
       },
     ],
     editable: false,
     zoomable: true,
     exportable: true,
-    request: (grampsId, {ancestors, mode}) => {
+    request: (grampsId, {ancestors, type}) => {
       const rules = treeRules(grampsId, ancestors + 1, 2)
-      if (mode === 'half') {
+      if (type === 'twoWay') {
         // The partner is one degree away
         rules.rules.push({name: 'DegreesOfSeparation', values: [grampsId, 1]})
       }
@@ -451,7 +451,7 @@ export const chartDefinitions = {
     },
     render: ({grampsId, values, data, appState, state}) => html`
       <grampsjs-fan-chart
-        ?family=${values.mode === 'half'}
+        ?family=${values.type === 'twoWay'}
         grampsId=${grampsId}
         depth=${values.ancestors + 1}
         .data=${data}

@@ -287,7 +287,7 @@ function arcShape(layout, padding) {
 //
 // With the update option `childrenButton`, the disc of the root person gets
 // a menu button labelled `childrenLabel` at its bottom, which fires
-// `pedigree:show-children`, or in the half circle mode a tab beside the ring
+// `pedigree:show-children`, or in the 2-way fan chart a tab beside the ring
 // of the children. With `familiesButton`, the ring of the partner gets a tab
 // labelled `familiesLabel`, which fires `pedigree:show-families`.
 export class FanChart {

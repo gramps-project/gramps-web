@@ -81,7 +81,7 @@ function arcBounds(
   )
 }
 
-// The number of places for children in the half circle mode
+// The number of places for children in the 2-way fan chart
 const childPlaces = 5
 
 // The width of the tabs with a menu button beside a ring
@@ -144,7 +144,7 @@ function familyNodes(graph, handle, arcRadius, {centre, span}, index) {
 // with `depth` generations including the root person, who is a disc at the
 // origin. Each parent gets half of their child's arc, the father the first
 // half. Unknown ancestors have no node, and their arcs stay empty. With
-// `family`, the ancestors fill the half circle of `familyGeometry`, and the
+// `family`, the ancestors fill the top of `familyGeometry`, and the
 // family with `familyIndex` of the root person follows below as nodes with
 // `descendant` set, from `familyNodes`.
 //
@@ -215,7 +215,7 @@ export function layoutFan(
   }
 }
 
-// The geometry of the half circle mode. The ancestors fill 216 degrees, from
+// The geometry of the 2-way fan chart. The ancestors fill 216 degrees, from
 // 18 degrees below the left to 18 degrees below the right, and the partner
 // and children the 100 degrees at the bottom. The names of the generation with
 // eight ancestors and later ones run along the radius.

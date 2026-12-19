@@ -18,7 +18,7 @@ class GrampsjsFanChart extends GrampsjsChartBase {
       family: {type: Boolean},
       color: {type: String},
       nameDisplayFormat: {type: String},
-      // The family of the root person shown in the half circle mode
+      // The family of the root person shown in the 2-way fan chart
       _familyIndex: {state: true},
     }
   }
@@ -135,7 +135,7 @@ class GrampsjsFanChart extends GrampsjsChartBase {
       color: this.color || 'default',
       nameDisplayFormat: this.nameDisplayFormat,
       otherLabel: this._('Other'),
-      // The half circle mode shows the children itself, and the menu only in
+      // The 2-way fan chart shows the children itself, and the menu only in
       // a tab beside them when they do not all fit
       childrenButton:
         this._children().length > 0 &&
@@ -152,7 +152,7 @@ class GrampsjsFanChart extends GrampsjsChartBase {
     }
   }
 
-  // The children of the root person, in the half circle mode those of the
+  // The children of the root person, in the 2-way fan chart those of the
   // shown family
   _children() {
     const shown = this.family && this._layout?.family

@@ -76,7 +76,7 @@ describe('chart definitions', () => {
     ])
   })
 
-  it('fetches the partners too for the half circle fan chart', () => {
+  it('fetches the partners too for the 2-way fan chart', () => {
     const {fan} = chartDefinitions
     const rules = settings =>
       rulesOf(chartDataUrl(fan, 'I1', chartSettingValues(fan, settings), 'en'))
@@ -85,7 +85,7 @@ describe('chart definitions', () => {
       'IsLessThanNthGenerationAncestorOf',
       'IsLessThanNthGenerationDescendantOf',
     ])
-    expect(rules({fanChartMode: 'half'}).at(-1)).toEqual({
+    expect(rules({fanChartType: 'twoWay'}).at(-1)).toEqual({
       name: 'DegreesOfSeparation',
       values: ['I1', 1],
     })

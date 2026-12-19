@@ -444,7 +444,7 @@ describe('FanChart of the family', () => {
     expect(listener).not.toHaveBeenCalled()
   })
 
-  it('draws the menu buttons of the family as tabs, only in the half circle', () => {
+  it('draws the menu buttons of the family as tabs, only in the 2-way fan chart', () => {
     const many = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6']
     const fRQ = family('fRQ', 'R', 'Q', many)
     const big = new FamilyGraph([
