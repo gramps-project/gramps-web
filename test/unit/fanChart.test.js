@@ -1,7 +1,7 @@
 import {describe, it, expect, vi} from 'vitest'
 import {select} from 'd3-selection'
 import {zoomIdentity, zoomTransform} from 'd3-zoom'
-import {FanChart, lifeYears} from '../../src/charts/FanChart.js'
+import {FanChart} from '../../src/charts/FanChart.js'
 import {FamilyGraph} from '../../src/charts/model/FamilyGraph.js'
 import {layoutFan} from '../../src/charts/layout/fanLayout.js'
 import {chartPalette, exportPalette} from '../../src/charts/palette.js'
@@ -383,18 +383,6 @@ describe('FanChart', () => {
   })
 })
 
-describe('lifeYears', () => {
-  it('writes the years of birth and death', () => {
-    const date = d => ({date: d})
-    expect(
-      lifeYears({birth: date('1887-03-02'), death: date('about 1945')})
-    ).toBe('1887–1945')
-    expect(lifeYears({birth: date('1987-06-15'), death: {}})).toBe('1987–')
-    expect(lifeYears({birth: {}, death: date('1850')})).toBe('–1850')
-    expect(lifeYears({birth: {}, death: {}})).toBe('')
-  })
-})
-
 describe('FanChart of the family', () => {
   // R with the father, grandfather and great-grandfather F1 to F3, a
   // partner P and a child C
@@ -405,7 +393,6 @@ describe('FanChart of the family', () => {
     person(h, `S${h}`, {parentFamily: i < 3 ? parents[i] : {}})
   )
   people[0].extended.families = [fRP]
-  people[0].profile.birth = {date: '1900-01-01'}
   const familyGraph = new FamilyGraph([
     ...people,
     person('P', 'SP', {families: [fRP]}),
@@ -413,7 +400,7 @@ describe('FanChart of the family', () => {
   ])
   const familyLayout = layoutFan(familyGraph, 'R', {depth: 4, family: true})
   const chart = new FanChart()
-  chart.update(familyLayout, {...size, years: true})
+  chart.update(familyLayout, size)
   const cell = key => cells(chart).find(element => element.__data__.key === key)
 
   it('draws the partner and child without a side stripe', () => {
@@ -422,12 +409,6 @@ describe('FanChart of the family', () => {
         cell(key).querySelectorAll('path')[1].getAttribute('display')
       ).toBe('none')
     }
-  })
-
-  it('writes the years under the names', () => {
-    expect(
-      [...cell('p').querySelectorAll('text')].map(t => t.textContent)
-    ).toEqual(['SR', 'GivenR', '1900–'])
   })
 
   it('writes the names of great-grandparents along the radius', () => {
@@ -449,7 +430,6 @@ describe('FanChart of the family', () => {
     const unknownChart = new FanChart()
     unknownChart.update(layoutFan(alone, 'R', {depth: 1, family: true}), {
       ...size,
-      years: true,
       unknownLabel: 'Onbekend',
     })
     const partner = cells(unknownChart).find(
@@ -457,7 +437,7 @@ describe('FanChart of the family', () => {
     )
     expect(
       [...partner.querySelectorAll('textPath')].map(t => t.textContent)
-    ).toEqual(['', 'Onbekend', ''])
+    ).toEqual(['', 'Onbekend'])
     const listener = vi.fn()
     unknownChart.node.addEventListener('pedigree:person-selected', listener)
     partner.dispatchEvent(new MouseEvent('click'))
@@ -504,7 +484,7 @@ describe('FanChart of the family', () => {
   it('writes the partner along an arc below the root person', () => {
     expect(
       [...cell('d0').querySelectorAll('textPath')].map(t => t.textContent)
-    ).toEqual(['SP', 'GivenP', ''])
+    ).toEqual(['SP', 'GivenP'])
     // Each line runs from the left to the right, centred below the centre
     for (const line of cell('d0').querySelectorAll('.fan-line')) {
       const [x0, y0, x1, y1] = line

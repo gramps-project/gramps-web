@@ -1,6 +1,6 @@
 import {html} from 'lit'
 
-import {FanChart, lifeYears} from '../charts/FanChart.js'
+import {FanChart} from '../charts/FanChart.js'
 import {layoutFan} from '../charts/layout/fanLayout.js'
 import {chartTransitionDuration, formatChartName} from '../charts/util.js'
 import {menuSelectionHandler} from '../util.js'
@@ -86,7 +86,6 @@ class GrampsjsFanChart extends GrampsjsChartBase {
                   ? ''
                   : this._('Unknown')}
               </div>
-              <div slot="supporting-text">${lifeYears(person?.profile)}</div>
             </md-menu-item>
           `
         )}
@@ -144,7 +143,6 @@ class GrampsjsFanChart extends GrampsjsChartBase {
       familiesButton:
         this.family &&
         this._graph.partnerFamilies(this._layout.nodes[0].handle).length > 1,
-      years: this.family,
       childrenLabel: this._('Children'),
       familiesLabel: this._('Families'),
       unknownLabel: this._('Unknown'),

@@ -351,7 +351,6 @@ export class FanChart {
       interactive = true,
       childrenButton = false,
       familiesButton = false,
-      years = false,
       childrenLabel = '',
       familiesLabel = '',
       unknownLabel = 'Unknown',
@@ -395,7 +394,6 @@ export class FanChart {
       palette,
       padding,
       rotation: layout.rotation,
-      years,
       unknownLabel,
     }
     const cells = this._joinArcs(layout, relation, duration)
@@ -682,15 +680,6 @@ function setFanInteraction(cells, {interactive, onClick}) {
     })
 }
 
-// Returns the years of birth and death in a person's profile, such as
-// '1887–1945' or '1987–', or '' without either
-export function lifeYears(profile) {
-  const year = event => event?.date?.match(/\d{4}/)?.[0] ?? ''
-  const birth = year(profile?.birth)
-  const death = year(profile?.death)
-  return birth || death ? `${birth}–${death}` : ''
-}
-
 // Shortens `s` to fit `length` at the font size `size`
 function clipString(s, length, size) {
   const nChar = length / (size * 0.6)
@@ -705,12 +694,11 @@ function clipString(s, length, size) {
 
 // Appends the names of the people: two lines across the centre for the root
 // person, and two lines along the arc for others whose arc is long enough,
-// or along the radius for nodes with `radial`. With `years`, a line with
-// their years follows. The chart is turned by `rotation` as described for
-// `layoutFan`.
+// or along the radius for nodes with `radial`. The chart is turned by
+// `rotation` as described for `layoutFan`.
 function appendNames(
   cells,
-  {nameDisplayFormat, palette, padding, rotation = 0, years, unknownLabel}
+  {nameDisplayFormat, palette, padding, rotation = 0, unknownLabel}
 ) {
   const surnameFirst =
     nameDisplayFormat === chartNameDisplayFormat.surnameThenGiven
@@ -719,17 +707,13 @@ function appendNames(
     : [p => p.name_given, p => p.name_surname]
   const [firstWeight, secondWeight] = surnameFirst ? [500, 300] : [300, 500]
   const profile = d => d.person.profile
-  // An unknown partner has the label on the middle line, and the years are
-  // smaller in the centre
+  // An unknown partner has the label on the second line
   const lines = [
     {name: d => firstName(profile(d)), weight: firstWeight},
     {
       name: d => (d.unknown ? unknownLabel : secondName(profile(d))),
       weight: secondWeight,
     },
-    ...(years
-      ? [{name: d => lifeYears(profile(d)), weight: 300, size: 10}]
-      : []),
   ]
 
   const fontSize = d => Math.min(12, (((d.y0 + d.y1) / 2) * (d.x1 - d.x0)) / 10)
@@ -758,12 +742,11 @@ function appendNames(
   const ancestors = cells
     .filter(d => d.generation > 0 && !d.radial)
     .filter(d => ((d.y0 + d.y1) / 2) * (d.x1 - d.x0) > 50)
-  for (const [i, {name, weight, size}] of lines.entries()) {
+  for (const [i, {name, weight}] of lines.entries()) {
     centre
       .append('text')
       .style('fill', palette.fanText)
       .attr('font-weight', weight)
-      .attr('font-size', size)
       .attr('dy', `${(i - (lines.length - 1) / 2) * 1.2}em`)
       .text(d => clipString(name(d) || '', 2 * d.y1, fontSize(d)))
     ancestors
