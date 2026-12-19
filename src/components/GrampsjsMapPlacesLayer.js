@@ -182,15 +182,20 @@ class GrampsjsMapPlacesLayer extends LitElement {
     )
   }
 
-  // The feature of a mouse event on the points, unless the points are hidden
-  // behind the heat map at this zoom level.
+  // The topmost visible point of a mouse event. Points hidden behind the heat
+  // map at this zoom level don't count, since they may cover the highlighted
+  // place.
   _interactiveFeature(e) {
-    const feature = e.features?.[0]
-    if (!feature) return null
-    const highlighted = Boolean(feature.properties.highlighted)
-    return isPointInteractive(this.mode, this._map.getZoom(), highlighted)
-      ? feature
-      : null
+    const zoom = this._map.getZoom()
+    return (
+      e.features?.find(feature =>
+        isPointInteractive(
+          this.mode,
+          zoom,
+          Boolean(feature.properties.highlighted)
+        )
+      ) ?? null
+    )
   }
 
   _updateSource() {

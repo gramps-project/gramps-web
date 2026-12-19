@@ -1,7 +1,6 @@
 import {jwtDecode} from 'jwt-decode'
 
 import {fireEvent, normalizeRect} from './util.js'
-import {PLACES_POINTS, heatmapScale, placesDisplayMode} from './mapHeatmap.js'
 
 export const __APIHOST__ = 'http://localhost:5555'
 
@@ -176,11 +175,6 @@ export function getMapLayerSettings() {
           overlayOpacity && typeof overlayOpacity === 'object'
             ? overlayOpacity
             : {},
-        // and settings saved before the heat map show points
-        placesMode: placesDisplayMode(settings.placesMode),
-        // with the heat map at the default radius and intensity
-        heatmapRadius: heatmapScale(settings.heatmapRadius),
-        heatmapIntensity: heatmapScale(settings.heatmapIntensity),
       }
     }
   } catch (_) {
@@ -193,9 +187,9 @@ export function saveMapLayerSettings({
   style,
   hiddenOverlays,
   overlayOpacity = {},
-  placesMode = PLACES_POINTS,
-  heatmapRadius = 1,
-  heatmapIntensity = 1,
+  placesMode,
+  heatmapRadius,
+  heatmapIntensity,
 }) {
   try {
     const treeId = getTreeId() || 'unknown'

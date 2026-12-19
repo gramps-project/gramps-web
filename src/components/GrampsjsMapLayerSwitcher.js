@@ -238,7 +238,7 @@ class GrampsjsMapLayerSwitcher extends GrampsjsAppStateMixin(LitElement) {
           margin-top: 2px;
         }
 
-        .heat-setting:first-of-type {
+        .heat-settings {
           margin-top: 8px;
         }
 
@@ -401,12 +401,18 @@ class GrampsjsMapLayerSwitcher extends GrampsjsAppStateMixin(LitElement) {
   _renderHeatmapSettings() {
     const settings = this.heatmapSettings ?? {}
     return html`
-      ${this._renderHeatmapSlider('radius', this._('Radius'), settings.radius)}
-      ${this._renderHeatmapSlider(
-        'intensity',
-        this._('Intensity'),
-        settings.intensity
-      )}
+      <div class="heat-settings">
+        ${this._renderHeatmapSlider(
+          'radius',
+          this._('Radius'),
+          settings.radius
+        )}
+        ${this._renderHeatmapSlider(
+          'intensity',
+          this._('Intensity'),
+          settings.intensity
+        )}
+      </div>
     `
   }
 

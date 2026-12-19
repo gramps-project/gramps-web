@@ -50,7 +50,7 @@ import {
   filterPlaces,
   yearRange,
 } from '../mapFilters.js'
-import {PLACES_POINTS, heatmapScale, placesDisplayMode} from '../mapHeatmap.js'
+import {heatmapScale, placesDisplayMode} from '../mapHeatmap.js'
 import {personEventsUrl} from '../personEventFilters.js'
 import {PlaceVectorsController} from '../placeVectorsController.ts'
 
@@ -139,9 +139,11 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     ]
     this._mapStyle = layerSettings?.style ?? 'base'
     this._overlayOpacity = layerSettings?.overlayOpacity ?? {}
-    this._placesMode = layerSettings?.placesMode ?? PLACES_POINTS
-    this._heatmapRadius = layerSettings?.heatmapRadius ?? 1
-    this._heatmapIntensity = layerSettings?.heatmapIntensity ?? 1
+    // Without valid stored settings, the places show as points and the heat
+    // map has the default radius and intensity.
+    this._placesMode = placesDisplayMode(layerSettings?.placesMode)
+    this._heatmapRadius = heatmapScale(layerSettings?.heatmapRadius)
+    this._heatmapIntensity = heatmapScale(layerSettings?.heatmapIntensity)
     this._selected = ''
     this._valueSearch = ''
     this._searchFilter = DEFAULT_SEARCH_FILTER
@@ -470,7 +472,6 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
   _handlePlacesModeChange(e) {
     this._placesMode = placesDisplayMode(e.detail.mode)
     this._saveLayerSettings()
-    this._applyPlaceFilter()
   }
 
   // The settings of the heat map for the layer switcher.

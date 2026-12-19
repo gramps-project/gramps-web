@@ -35,7 +35,7 @@ describe('map layer settings', () => {
     })
   })
 
-  it('defaults the opacity map and the places display', () => {
+  it('defaults the opacity map', () => {
     localStorage.setItem(
       'grampsjs_map_layers',
       JSON.stringify({unknown: {style: 'base', hiddenOverlays: []}})
@@ -44,55 +44,7 @@ describe('map layer settings', () => {
       style: 'base',
       hiddenOverlays: [],
       overlayOpacity: {},
-      placesMode: 'points',
-      heatmapRadius: 1,
-      heatmapIntensity: 1,
     })
-  })
-
-  it('defaults the heat map settings saved before they existed', () => {
-    localStorage.setItem(
-      'grampsjs_map_layers',
-      JSON.stringify({
-        unknown: {
-          style: 'base',
-          hiddenOverlays: [],
-          overlayOpacity: {},
-          placesMode: 'heatmap',
-        },
-      })
-    )
-    const settings = getMapLayerSettings()
-    expect(settings.placesMode).to.equal('heatmap')
-    expect(settings.heatmapRadius).to.equal(1)
-    expect(settings.heatmapIntensity).to.equal(1)
-  })
-
-  it('ignores invalid heat map settings', () => {
-    localStorage.setItem(
-      'grampsjs_map_layers',
-      JSON.stringify({
-        unknown: {
-          style: 'base',
-          hiddenOverlays: [],
-          heatmapRadius: 'big',
-          heatmapIntensity: 9,
-        },
-      })
-    )
-    const settings = getMapLayerSettings()
-    expect(settings.heatmapRadius).to.equal(1)
-    expect(settings.heatmapIntensity).to.equal(2)
-  })
-
-  it('shows points for an unknown places mode', () => {
-    localStorage.setItem(
-      'grampsjs_map_layers',
-      JSON.stringify({
-        unknown: {style: 'base', hiddenOverlays: [], placesMode: 'dots'},
-      })
-    )
-    expect(getMapLayerSettings().placesMode).to.equal('points')
   })
 
   it('ignore malformed opacity map', () => {
@@ -107,6 +59,41 @@ describe('map layer settings', () => {
 })
 
 describe('map view places mode', () => {
+  function viewWithSettings(settings) {
+    localStorage.setItem(
+      'grampsjs_map_layers',
+      JSON.stringify({
+        unknown: {style: 'base', hiddenOverlays: [], ...settings},
+      })
+    )
+    return new GrampsjsViewMap()
+  }
+
+  it('shows points for settings saved before the heat map', () => {
+    const view = viewWithSettings({})
+    expect(view._placesMode).to.equal('points')
+    expect(view._heatmapRadius).to.equal(1)
+    expect(view._heatmapIntensity).to.equal(1)
+  })
+
+  it('ignores invalid stored settings', () => {
+    const view = viewWithSettings({
+      placesMode: 'dots',
+      heatmapRadius: 'big',
+      heatmapIntensity: 9,
+    })
+    expect(view._placesMode).to.equal('points')
+    expect(view._heatmapRadius).to.equal(1)
+    expect(view._heatmapIntensity).to.equal(2)
+  })
+
+  it('does not filter the places again for another mode', () => {
+    const view = new GrampsjsViewMap()
+    view._applyPlaceFilter = vi.fn()
+    view._handlePlacesModeChange({detail: {mode: 'heatmap'}})
+    expect(view._applyPlaceFilter.mock.calls).to.have.length(0)
+  })
+
   it('starts with points, saves the heat map and restores it', () => {
     const view = new GrampsjsViewMap()
     expect(view._placesMode).to.equal('points')
