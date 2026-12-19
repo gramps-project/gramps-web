@@ -43,6 +43,7 @@ export class GrampsjsViewReport extends GrampsjsView {
     this._submitting = false
     this._strings = {}
     this._stringsKey = ''
+    this._stringsFailed = false
     this._requestedReportId = ''
     // Report tasks started in this tab. This element serves every report and
     // stays mounted on other pages, so a finished task downloads its own file
@@ -142,7 +143,11 @@ export class GrampsjsViewReport extends GrampsjsView {
       this._options = {}
       this._fetchData()
     }
-    if (changed.has('appState') && this.data.id) {
+    if (changed.has('active') && this._stringsFailed) {
+      // Retry failed translations on the next visit.
+      this._stringsKey = ''
+    }
+    if ((changed.has('appState') || changed.has('active')) && this.data.id) {
       this._loadStrings()
     }
   }
@@ -156,6 +161,7 @@ export class GrampsjsViewReport extends GrampsjsView {
       return
     }
     this._stringsKey = key
+    this._stringsFailed = false
     this._strings = {}
     const strings = reportTexts(this.data)
     if (lang === 'en' || strings.length === 0) {
@@ -167,7 +173,11 @@ export class GrampsjsViewReport extends GrampsjsView {
       {dbChanged: false, saving: false}
     )
     // the report or the language changed in the meantime
-    if (key !== this._stringsKey || !('data' in result)) {
+    if (key !== this._stringsKey) {
+      return
+    }
+    if (!('data' in result)) {
+      this._stringsFailed = true
       return
     }
     this._strings = Object.fromEntries(
