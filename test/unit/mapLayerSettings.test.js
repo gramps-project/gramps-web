@@ -21,15 +21,21 @@ describe('map layer settings', () => {
       style: 'ohm',
       hiddenOverlays: ['X'],
       overlayOpacity: {M1: 0.4},
+      placesMode: 'heatmap',
+      heatmapRadius: 1.5,
+      heatmapIntensity: 0.7,
     })
     expect(getMapLayerSettings()).to.deep.equal({
       style: 'ohm',
       hiddenOverlays: ['X'],
       overlayOpacity: {M1: 0.4},
+      placesMode: 'heatmap',
+      heatmapRadius: 1.5,
+      heatmapIntensity: 0.7,
     })
   })
 
-  it('defaults the opacity map', () => {
+  it('defaults the opacity map and the places display', () => {
     localStorage.setItem(
       'grampsjs_map_layers',
       JSON.stringify({unknown: {style: 'base', hiddenOverlays: []}})
@@ -38,7 +44,55 @@ describe('map layer settings', () => {
       style: 'base',
       hiddenOverlays: [],
       overlayOpacity: {},
+      placesMode: 'points',
+      heatmapRadius: 1,
+      heatmapIntensity: 1,
     })
+  })
+
+  it('defaults the heat map settings saved before they existed', () => {
+    localStorage.setItem(
+      'grampsjs_map_layers',
+      JSON.stringify({
+        unknown: {
+          style: 'base',
+          hiddenOverlays: [],
+          overlayOpacity: {},
+          placesMode: 'heatmap',
+        },
+      })
+    )
+    const settings = getMapLayerSettings()
+    expect(settings.placesMode).to.equal('heatmap')
+    expect(settings.heatmapRadius).to.equal(1)
+    expect(settings.heatmapIntensity).to.equal(1)
+  })
+
+  it('ignores invalid heat map settings', () => {
+    localStorage.setItem(
+      'grampsjs_map_layers',
+      JSON.stringify({
+        unknown: {
+          style: 'base',
+          hiddenOverlays: [],
+          heatmapRadius: 'big',
+          heatmapIntensity: 9,
+        },
+      })
+    )
+    const settings = getMapLayerSettings()
+    expect(settings.heatmapRadius).to.equal(1)
+    expect(settings.heatmapIntensity).to.equal(2)
+  })
+
+  it('shows points for an unknown places mode', () => {
+    localStorage.setItem(
+      'grampsjs_map_layers',
+      JSON.stringify({
+        unknown: {style: 'base', hiddenOverlays: [], placesMode: 'dots'},
+      })
+    )
+    expect(getMapLayerSettings().placesMode).to.equal('points')
   })
 
   it('ignore malformed opacity map', () => {
@@ -49,6 +103,40 @@ describe('map layer settings', () => {
       })
     )
     expect(getMapLayerSettings().overlayOpacity).to.deep.equal({})
+  })
+})
+
+describe('map view places mode', () => {
+  it('starts with points, saves the heat map and restores it', () => {
+    const view = new GrampsjsViewMap()
+    expect(view._placesMode).to.equal('points')
+    view._handlePlacesModeChange({detail: {mode: 'heatmap'}})
+    expect(view._placesMode).to.equal('heatmap')
+    expect(getMapLayerSettings().placesMode).to.equal('heatmap')
+    expect(new GrampsjsViewMap()._placesMode).to.equal('heatmap')
+  })
+
+  it('saves the heat map settings once a slider is released', () => {
+    const view = new GrampsjsViewMap()
+    expect(view._heatmapRadius).to.equal(1)
+    view._handleHeatmapSettings({detail: {radius: 1.8, final: false}})
+    expect(view._heatmapRadius).to.equal(1.8)
+    expect(getMapLayerSettings()).to.equal(null)
+    view._handleHeatmapSettings({detail: {intensity: 0.6, final: true}})
+    const restored = new GrampsjsViewMap()
+    expect(restored._heatmapRadius).to.equal(1.8)
+    expect(restored._heatmapIntensity).to.equal(0.6)
+  })
+})
+
+describe('map view heat weights', () => {
+  it('weighs each place by its matching events', () => {
+    const view = new GrampsjsViewMap()
+    view._dataPlaces = [{handle: 'P1', profile: {name: 'A', lat: 1, long: 2}}]
+    view._eventsByPlace = new Map([['P1', [{handle: 'E1'}, {handle: 'E2'}]]])
+    view._placesMode = 'heatmap'
+    view._applyPlaceFilter()
+    expect(view._placeWeights.get('P1')).to.equal(2)
   })
 })
 

@@ -1,6 +1,7 @@
 import {jwtDecode} from 'jwt-decode'
 
 import {fireEvent, normalizeRect} from './util.js'
+import {PLACES_POINTS, heatmapScale, placesDisplayMode} from './mapHeatmap.js'
 
 export const __APIHOST__ = 'http://localhost:5555'
 
@@ -154,8 +155,9 @@ export function saveMapViewport(lat, lng, zoom) {
   }
 }
 
-// Map style ('base' or 'ohm'), hidden overlay handles and overlay opacity
-// by handle of the map view, per tree.
+// Map style ('base' or 'ohm'), hidden overlay handles, overlay opacity by
+// handle and the places display (mode, heat map radius and intensity
+// factors) of the map view, per tree.
 export function getMapLayerSettings() {
   try {
     const treeId = getTreeId() || 'unknown'
@@ -174,6 +176,11 @@ export function getMapLayerSettings() {
           overlayOpacity && typeof overlayOpacity === 'object'
             ? overlayOpacity
             : {},
+        // and settings saved before the heat map show points
+        placesMode: placesDisplayMode(settings.placesMode),
+        // with the heat map at the default radius and intensity
+        heatmapRadius: heatmapScale(settings.heatmapRadius),
+        heatmapIntensity: heatmapScale(settings.heatmapIntensity),
       }
     }
   } catch (_) {
@@ -186,12 +193,22 @@ export function saveMapLayerSettings({
   style,
   hiddenOverlays,
   overlayOpacity = {},
+  placesMode = PLACES_POINTS,
+  heatmapRadius = 1,
+  heatmapIntensity = 1,
 }) {
   try {
     const treeId = getTreeId() || 'unknown'
     const existing =
       JSON.parse(localStorage.getItem('grampsjs_map_layers')) ?? {}
-    existing[treeId] = {style, hiddenOverlays, overlayOpacity}
+    existing[treeId] = {
+      style,
+      hiddenOverlays,
+      overlayOpacity,
+      placesMode,
+      heatmapRadius,
+      heatmapIntensity,
+    }
     localStorage.setItem('grampsjs_map_layers', JSON.stringify(existing))
   } catch (_) {
     // ignore
