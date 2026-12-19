@@ -550,7 +550,5 @@
   "Points": "Points",
   "Heat map": "Heat map",
   "Radius": "Radius",
-  "Intensity": "Intensity",
-  "few": "few",
-  "many": "many"
+  "Intensity": "Intensity"
 }

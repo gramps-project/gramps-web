@@ -12,7 +12,6 @@ import {
   heatWeight,
   heatWeights,
   heatmapIntensity,
-  heatmapLegendGradient,
   heatmapPaint,
   heatmapRadius,
   heatmapScale,
@@ -179,25 +178,6 @@ describe('heatmap radius and intensity', () => {
     const paint = heatmapPaint({radiusScale: 1.5, intensityScale: 0.5})
     expect(paint['heatmap-radius']).to.deep.equal(heatmapRadius(1.5))
     expect(paint['heatmap-intensity']).to.deep.equal(heatmapIntensity(0.5))
-  })
-})
-
-describe('heatmapLegendGradient', () => {
-  it('runs through the colors of the heat map', () => {
-    expect(
-      heatmapLegendGradient([
-        [0, 'rgba(1, 2, 3, 0)'],
-        [0.25, 'red'],
-        [1, 'blue'],
-      ])
-    ).to.equal(
-      'linear-gradient(to right, rgba(1, 2, 3, 0) 0%, red 25%, blue 100%)'
-    )
-  })
-
-  it('uses the color ramp of the layer by default', () => {
-    const gradient = heatmapLegendGradient()
-    HEATMAP_COLORS.forEach(([, color]) => expect(gradient).to.include(color))
   })
 })
 

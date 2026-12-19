@@ -149,15 +149,6 @@ export function heatmapPaint({radiusScale = 1, intensityScale = 1} = {}) {
   }
 }
 
-// The color ramp of the heat map as a CSS gradient from left to right, for
-// the legend. Its transparent start shows the background of the legend.
-export function heatmapLegendGradient(colors = HEATMAP_COLORS) {
-  const stops = colors.map(
-    ([position, color]) => `${color} ${Math.round(position * 100)}%`
-  )
-  return `linear-gradient(to right, ${stops.join(', ')})`
-}
-
 // The opacity of the place points in the given mode. In the heat map mode the
 // points fade in as the heat map fades out, except a highlighted place, which
 // shows at every zoom level.

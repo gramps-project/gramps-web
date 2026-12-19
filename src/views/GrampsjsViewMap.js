@@ -50,13 +50,7 @@ import {
   filterPlaces,
   yearRange,
 } from '../mapFilters.js'
-import {
-  HEATMAP_FADE_END,
-  PLACES_HEATMAP,
-  PLACES_POINTS,
-  heatmapScale,
-  placesDisplayMode,
-} from '../mapHeatmap.js'
+import {PLACES_POINTS, heatmapScale, placesDisplayMode} from '../mapHeatmap.js'
 import {personEventsUrl} from '../personEventFilters.js'
 import {PlaceVectorsController} from '../placeVectorsController.ts'
 
@@ -345,8 +339,6 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         mapStyle="${this._mapStyle}"
         placesMode="${this._placesMode}"
         .heatmapSettings="${this._heatmapSettings}"
-        ?heatLegend="${this._placesMode === PLACES_HEATMAP &&
-        this._zoom < HEATMAP_FADE_END}"
         .overlays="${this._getOverlaysForLayerSwitcher()}"
         @map:layerchange="${this._handleLayerChange}"
         @map:places-mode="${this._handlePlacesModeChange}"
