@@ -555,8 +555,14 @@
   "Heat map": "Heat map",
   "Intensity": "Intensity",
   "Lifespans": "Lifespans",
-  "Central Person": "Central Person",
-  "Grandparents": "Grandparents",
-  "Great-grandparents": "Great-grandparents",
-  "Generation %s": "Generation %s"
+  "Lifespan chart\u0004Central Person": "Central Person",
+  "Lifespan chart\u0004Parents": "Parents",
+  "Lifespan chart\u0004Grandparents": "Grandparents",
+  "Lifespan chart\u0004Great-grandparents": "Great-grandparents",
+  "Lifespan chart\u0004%s great-grandparents": "%s great-grandparents",
+  "Lifespan chart\u0004%sst": "%sst",
+  "Lifespan chart\u0004%snd": "%snd",
+  "Lifespan chart\u0004%srd": "%srd",
+  "Lifespan chart\u0004%sth": "%sth",
+  "Lifespan chart\u0004Children": "Children"
 }
