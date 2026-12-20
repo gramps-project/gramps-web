@@ -26,6 +26,7 @@ import {
   statusIcon,
   taskAttribute,
   taskNote,
+  visibleTaskTags,
 } from '../taskConstants.js'
 import {
   checklistItems,
@@ -1046,9 +1047,7 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
   }
 
   _renderTags() {
-    const tags = (this.source?.extended?.tags ?? []).filter(
-      tag => tag?.name && tag.name !== 'ToDo'
-    )
+    const tags = visibleTaskTags(this.source)
     if (tags.length === 0 && !this.canEdit) {
       return ''
     }
