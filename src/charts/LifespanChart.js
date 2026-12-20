@@ -395,6 +395,9 @@ export function LifespanChart(
     .attr('width', width)
     .attr('height', height)
     .attr('direction', 'ltr')
+    // Dragging pans the time axis instead of selecting text, as in the
+    // Timeline
+    .style('user-select', 'none')
     .attr('font-family', FONT_FAMILY)
     .attr('font-size', 13)
   if (!handle) return svg.node()
