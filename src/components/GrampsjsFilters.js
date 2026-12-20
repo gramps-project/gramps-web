@@ -13,7 +13,6 @@ import {
 import {sharedStyles} from '../SharedStyles.js'
 import '@material/web/button/filled-button'
 import '@material/web/button/outlined-button'
-import '@material/web/button/text-button'
 import '@material/web/iconbutton/icon-button'
 
 import './GrampsjsFilterBuilder.js'
@@ -162,6 +161,10 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
           font-size: 14px;
           font-weight: 500;
           cursor: pointer;
+        }
+
+        .section-chip #advanced {
+          padding: 0 14px 0 10px;
         }
 
         .section-chip button.clear {
@@ -368,14 +371,22 @@ export class GrampsjsFilters extends GrampsjsAppStateMixin(LitElement) {
         ${this._tree === null ? nothing : this._renderAdvancedNotice()}
         ${sections.map(section => this._renderSectionChip(section))}
         ${this.namespace && this._tree === null
-          ? html`<md-text-button @click="${this._openBuilder}">
-              <grampsjs-icon
-                slot="icon"
-                path="${mdiFilterCogOutline}"
-                color="currentColor"
-              ></grampsjs-icon>
-              ${this._('Advanced filter')}
-            </md-text-button>`
+          ? html`<span class="section-chip">
+              <button
+                id="advanced"
+                type="button"
+                aria-haspopup="dialog"
+                @click="${this._openBuilder}"
+              >
+                <grampsjs-icon
+                  path="${mdiFilterCogOutline}"
+                  width="18"
+                  height="18"
+                  color="currentColor"
+                ></grampsjs-icon>
+                <span class="label">${this._('Advanced filter')}</span>
+              </button>
+            </span>`
           : nothing}
       </div>
     `
