@@ -158,6 +158,24 @@ describe('groupMedia', () => {
     ])
   })
 
+  it('groups by the own tags', () => {
+    const tagged = (...names) => ({
+      extended: {tags: names.map(name => ({handle: `t-${name}`, name}))},
+    })
+    expect(
+      titles(
+        'tag',
+        media('a', {citation: ['c1']}, tagged('ToDo', 'Portrait')),
+        media('b', {}, tagged('ToDo')),
+        media('c', {citation: ['c1']}, tagged())
+      )
+    ).toEqual([
+      ['Portrait', 'a'],
+      ['ToDo', 'a,b'],
+      ['Without tag', 'c'],
+    ])
+  })
+
   it('captions cited media with the page and the event', () => {
     const [folder] = groupMedia(
       'source',
@@ -193,6 +211,10 @@ describe('groupMedia', () => {
 describe('groupDataRequests', () => {
   it('requests nothing without grouping', () => {
     expect(groupDataRequests('none', 'en')).toEqual({})
+  })
+
+  it('requests nothing for tags, which come with the media', () => {
+    expect(groupDataRequests('tag', 'en')).toEqual({})
   })
 
   it('requests what each grouping needs', () => {

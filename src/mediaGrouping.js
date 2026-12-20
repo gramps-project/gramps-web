@@ -1,6 +1,6 @@
 /*
-Grouping of media objects into virtual folders by source, person, place or
-date.
+Grouping of media objects into virtual folders by source, person, place, date
+or tag.
 
 Media are often scans of records, attached to citations rather than to people.
 The folders therefore also follow the links of each media object:
@@ -10,6 +10,7 @@ The folders therefore also follow the links of each media object:
 - place: media -> (citation -> event ->) place, taken up to the city, town or
   village it is in, so that a street counts as its village
 - date: the century of the media object, or of its events if it has no date
+- tag: the tags of the media object
 
 A media object is in every folder it reaches, or in a last one for the rest.
 All functions here are pure, the view fetches the data.
@@ -23,6 +24,7 @@ export const MEDIA_GROUPINGS = {
   person: {label: 'Person', rest: 'Without person'},
   place: {label: 'Place', rest: 'Without place'},
   date: {label: 'Date', rest: 'Without date'},
+  tag: {label: 'Tag', rest: 'Without tag'},
   [NO_GROUPING]: {label: 'None'},
 }
 
@@ -52,7 +54,8 @@ const hasAny = (...names) =>
 // The requests for the objects that `groupBy` needs besides the media, by
 // name. They don't depend on the filters of the media.
 export function groupDataRequests(groupBy, lang) {
-  if (!(groupBy in MEDIA_GROUPINGS) || groupBy === NO_GROUPING) {
+  // the tags come with the media
+  if (!(groupBy in MEDIA_GROUPINGS) || [NO_GROUPING, 'tag'].includes(groupBy)) {
     return {}
   }
   const linked = 'backlinks=true&profile=self'
@@ -144,7 +147,11 @@ const century = year => {
 // it is attached to, and each of its citations with theirs
 function linksOf(media, data) {
   return [
-    {links: media.backlinks ?? {}, citation: null},
+    {
+      links: media.backlinks ?? {},
+      citation: null,
+      tags: media.extended?.tags ?? [],
+    },
     ...lookUp(data.citations, media.backlinks?.citation).map(citation => ({
       links: citation.backlinks ?? {},
       citation,
@@ -190,6 +197,8 @@ const TARGETS = {
       .map(event => yearOfDate(event.date))
       .filter(Boolean)
       .map(century),
+  tag: ({citation, tags}) =>
+    citation ? [] : tags.map(({handle, name}) => ({key: handle, title: name})),
 }
 
 // What to show below a media object: the page and event for media that are
