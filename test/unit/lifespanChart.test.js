@@ -3,6 +3,7 @@ import {
   ageBetween,
   dateEdge,
   dateParts,
+  isUncertain,
   lifeBar,
   sortvalToDate,
 } from '../../src/charts/LifespanChart.js'
@@ -109,6 +110,28 @@ describe('dateEdge', () => {
       expect(edge.faded).toBe(true)
       expect([year(edge.from), year(edge.to)]).toEqual([1760, 1770])
     })
+  })
+})
+
+describe('isUncertain', () => {
+  it('is true for every date that fades', () => {
+    expect(isUncertain(gDate(1900, 1, 1, {modifier: 1}))).toBe(true)
+    expect(isUncertain(gDate(1900, 1, 1, {modifier: 2}))).toBe(true)
+    expect(isUncertain(gDate(1900, 1, 1, {modifier: 3}))).toBe(true)
+    expect(isUncertain(gDate(1900, 1, 1, {quality: 1}))).toBe(true)
+    expect(
+      isUncertain(
+        gDate(1760, 1, 1, {
+          modifier: 4,
+          dateval: [0, 0, 1760, false, 0, 0, 1770, false],
+        })
+      )
+    ).toBe(true)
+  })
+
+  it('is false for an exact date and for no date', () => {
+    expect(isUncertain(gDate(1900, 1, 1))).toBe(false)
+    expect(isUncertain(null)).toBe(false)
   })
 })
 

@@ -40,6 +40,8 @@ const MISSING_YEARS = 50
 const LIVING_AGE_LIMIT = 100
 const MOBILE_WIDTH = 560
 const NAME_COLUMN_WIDTH = 220
+// Width one needs for the symbol and the age of a child marker
+const KID_LABEL_WIDTH = 30
 const FONT_FAMILY = "'Inter var', 'Gramps Symbols', sans-serif"
 
 // Gramps date modifiers (gramps.gen.lib.date.Date) and quality
@@ -130,6 +132,12 @@ function datePartsOfJsDate(d) {
     month: d.getMonth() + 1,
     year: d.getFullYear(),
   }
+}
+
+// Whether a Gramps date fades: "about", estimated, "before", "after", range
+// and span dates
+export function isUncertain(date) {
+  return Boolean(date) && dateEdge(date).faded
 }
 
 // The uncertain extent of a date as the dates `from` and `to`, which are
@@ -519,10 +527,115 @@ export function LifespanChart(
       .attr('stroke-width', 1.5)
   }
 
+  // The name and the years of a node, from its dates. Without any date
+  // there are no years, as "?–" would read as living.
+  function nodeTexts(node) {
+    const {birth, death, alive} = lives[node.id]
+    const birthDate = birth ? sortvalToDate(birth.sortval) : null
+    const deathDate = death ? sortvalToDate(death.sortval) : null
+    const nameStr =
+      formatChartName(node.person.profile, nameDisplayFormat) ||
+      node.person.gramps_id
+    const yearsStr =
+      !birthDate && !deathDate
+        ? ''
+        : `${birthDate ? birthDate.getUTCFullYear() : '?'}–${
+            alive ? '' : deathDate ? deathDate.getUTCFullYear() : '?'
+          }`
+    return {nameStr, yearsStr}
+  }
+
+  // Selecting and previewing a person by click, Enter and hover. `key`
+  // identifies the element for restoring its focus after a redraw.
+  function addPersonInteraction(selection, node, {focusable, label}) {
+    const {person} = node
+    const select = () =>
+      fireEvent(selection.node(), 'pedigree:person-selected', {
+        grampsId: person.gramps_id,
+      })
+    selection
+      .attr('data-focus', node.id)
+      .attr('role', 'link')
+      .attr('aria-label', label)
+      .attr('tabindex', focusable ? 0 : null)
+      .style('cursor', 'pointer')
+      .on('click', select)
+      .on('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          select()
+        }
+      })
+      .on('mouseenter', function () {
+        if (!isHoverDevice()) return
+        fireEvent(window, 'object:preview-show', {
+          objectType: 'person',
+          grampsId: person.gramps_id,
+          anchorRect: this.getBoundingClientRect(),
+          chart: true,
+        })
+      })
+      .on('mouseleave', () => {
+        if (isHoverDevice()) {
+          fireEvent(window, 'object:preview-hide')
+        }
+      })
+    return select
+  }
+
+  // The names and years do not depend on the zoom, so they are drawn once.
+  // They are above the bar on mobile (full-width bar below) and left of the
+  // plot area in two lines on larger screens. People without a bar are
+  // reached through their name.
+  function drawLabels() {
+    sortedNodes.forEach(node => {
+      const cy = laneY[node.id]
+      const top = cy - BAR_H / 2
+      const {nameStr, yearsStr} = nodeTexts(node)
+      const {bar} = lives[node.id]
+      const label = gLabels.append('g')
+      const name = label
+        .append('text')
+        .attr('x', isMobile ? 8 : 12)
+        .attr('y', isMobile ? top - 6 : cy - 2)
+        .attr('font-weight', 500)
+        .attr('fill', 'var(--grampsjs-body-font-color-90)')
+        .text(
+          clipString(
+            nameStr,
+            isMobile
+              ? width - 24 - (yearsStr ? yearsStr.length * 7 + 8 : 0)
+              : NAME_COLUMN_WIDTH - 24
+          )
+        )
+      addPersonInteraction(name, node, {
+        focusable: !bar,
+        label: yearsStr ? `${nameStr}, ${yearsStr}` : nameStr,
+      })
+      if (!yearsStr) return
+      const years = label
+        .append('text')
+        .attr('font-weight', 350)
+        .attr('fill', 'var(--grampsjs-body-font-color-50)')
+        .text(yearsStr)
+        .style('pointer-events', 'none')
+      if (isMobile) {
+        years
+          .attr('x', width - 8)
+          .attr('y', top - 6)
+          .attr('text-anchor', 'end')
+      } else {
+        years
+          .attr('x', 12)
+          .attr('y', cy + 13)
+          .attr('font-size', 12)
+      }
+    })
+  }
+
   function drawFrame(scale) {
     gEdges.selectAll('*').remove()
     gToday.selectAll('*').remove()
-    gLabels.selectAll('*').remove()
     // gBars is intentionally NOT cleared here — see the per-person join below.
 
     const todayX = scale(today)
@@ -567,52 +680,10 @@ export function LifespanChart(
       const top = cy - BAR_H / 2
       const bot = cy + BAR_H / 2
       const {birth, death, alive, bar} = lives[node.id]
-      const birthDate = birth ? sortvalToDate(birth.sortval) : null
       const deathDate = death ? sortvalToDate(death.sortval) : null
       const color = chartPalette.sex[person.profile?.sex] ?? chartPalette.sex.U
 
-      // name/dates label — above the bar on mobile (full-width bar below),
-      // left of the plot area in the two-line form on larger screens
-      const nameStr =
-        formatChartName(person.profile, nameDisplayFormat) || person.gramps_id
-      const yearsStr = `${birthDate ? birthDate.getUTCFullYear() : '?'}–${
-        alive ? '' : deathDate ? deathDate.getUTCFullYear() : '?'
-      }`
-      const label = gLabels.append('g')
-      if (isMobile) {
-        const yearsWidth = yearsStr.length * 7 + 8
-        label
-          .append('text')
-          .attr('x', 8)
-          .attr('y', top - 6)
-          .attr('font-weight', 500)
-          .attr('fill', 'var(--grampsjs-body-font-color-90)')
-          .text(clipString(nameStr, width - 24 - yearsWidth))
-        label
-          .append('text')
-          .attr('x', width - 8)
-          .attr('y', top - 6)
-          .attr('text-anchor', 'end')
-          .attr('font-weight', 350)
-          .attr('fill', 'var(--grampsjs-body-font-color-50)')
-          .text(yearsStr)
-      } else {
-        label
-          .append('text')
-          .attr('x', 12)
-          .attr('y', cy - 2)
-          .attr('font-weight', 500)
-          .attr('fill', 'var(--grampsjs-body-font-color-90)')
-          .text(clipString(nameStr, NAME_COLUMN_WIDTH - 24))
-        label
-          .append('text')
-          .attr('x', 12)
-          .attr('y', cy + 13)
-          .attr('font-size', 12)
-          .attr('font-weight', 350)
-          .attr('fill', 'var(--grampsjs-body-font-color-50)')
-          .text(yearsStr)
-      }
+      const {nameStr, yearsStr} = nodeTexts(node)
 
       if (!bar) return
       const x0 = scale(bar.start)
@@ -672,41 +743,17 @@ export function LifespanChart(
       )
 
       const d = barPath(x0, x1, top, bot, !alive)
-      const bio = `${nameStr}, ${yearsStr}`
-      const select = () =>
-        fireEvent(g.node(), 'pedigree:person-selected', {
-          grampsId: person.gramps_id,
-        })
-      g.select('path.bar')
+      const bio = yearsStr ? `${nameStr}, ${yearsStr}` : nameStr
+      const barSelection = g
+        .select('path.bar')
         .attr('d', d)
         .attr('fill', `url(#${fillId})`)
         .attr('stroke', 'none')
-        .attr('tabindex', 0)
-        .attr('role', 'link')
-        .attr('aria-label', bio)
         .style('pointer-events', 'all')
-        .style('cursor', 'pointer')
-        .on('click', select)
-        .on('keydown', event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            select()
-          }
-        })
-        .on('mouseenter', function () {
-          if (!isHoverDevice()) return
-          fireEvent(window, 'object:preview-show', {
-            objectType: 'person',
-            grampsId: person.gramps_id,
-            anchorRect: this.getBoundingClientRect(),
-            chart: true,
-          })
-        })
-        .on('mouseleave', () => {
-          if (isHoverDevice()) {
-            fireEvent(window, 'object:preview-hide')
-          }
-        })
+      const select = addPersonInteraction(barSelection, node, {
+        focusable: true,
+        label: bio,
+      })
 
       const dashed = mergeRanges(
         fades.map(({from, to}) => [
@@ -751,8 +798,8 @@ export function LifespanChart(
           alive ? datePartsOfJsDate(today) : dateParts(death)
         )
         const ageApprox = alive
-          ? isApprox(birth)
-          : isApprox(birth) || isApprox(death)
+          ? isUncertain(birth)
+          : isUncertain(birth) || isUncertain(death)
         g.append('text')
           .attr('class', 'end-age')
           .attr('x', x1 + 5)
@@ -767,34 +814,54 @@ export function LifespanChart(
       }
 
       // birth-of-child markers, using each child's own already-fetched birth
-      // date, drawn inside the bar itself rather than floating above it
-      edges
+      // date, drawn inside the bar itself rather than floating above it. The
+      // age is shown only where the next marker leaves room for it, and is
+      // always available as the title of the symbol.
+      const kids = edges
         .filter(e => e.parent.id === node.id)
-        .forEach(({child}) => {
+        .map(({child}) => {
           const kidBirth = personDate(child.person, 'birth')
-          if (!kidBirth) return
-          const kx = scale(sortvalToDate(kidBirth.sortval))
-          if (kx < x0 + 2 || kx > x1 - 2) return
-          g.append('text')
-            .attr('class', 'kid-symbol')
-            .attr('x', kx - 1)
-            .attr('y', cy + 4.5)
-            .attr('text-anchor', 'end')
-            .attr('font-size', 12)
-            .attr('fill', EVENT_COLOR.birth)
-            .style('pointer-events', 'none')
-            .text(symbols.birthSymbol)
-          if (birthParts) {
-            g.append('text')
-              .attr('class', 'kid-age')
-              .attr('x', kx + 1)
-              .attr('y', cy + 4.5)
-              .attr('font-size', 12)
-              .attr('fill', 'var(--grampsjs-body-font-color-60)')
-              .style('pointer-events', 'none')
-              .text(ageBetween(birthParts, dateParts(kidBirth)))
-          }
+          return kidBirth
+            ? {
+                child,
+                kidBirth,
+                kx: scale(sortvalToDate(kidBirth.sortval)),
+              }
+            : null
         })
+        .filter(kid => kid && kid.kx >= x0 + 2 && kid.kx <= x1 - 2)
+        .sort((p, q) => p.kx - q.kx)
+      kids.forEach(({child, kidBirth, kx}, i) => {
+        const age = birthParts
+          ? ageBetween(birthParts, dateParts(kidBirth))
+          : null
+        const next = kids[i + 1]
+        const hasRoom = !next || next.kx - kx >= KID_LABEL_WIDTH
+        const childName =
+          formatChartName(child.person.profile, nameDisplayFormat) ||
+          child.person.gramps_id
+        g.append('text')
+          .attr('class', 'kid-symbol')
+          .attr('x', kx - 1)
+          .attr('y', cy + 4.5)
+          .attr('text-anchor', 'end')
+          .attr('font-size', 12)
+          .attr('fill', EVENT_COLOR.birth)
+          .on('click', select)
+          .text(symbols.birthSymbol)
+          .append('title')
+          .text(age === null ? childName : `${childName}, ${age}`)
+        if (age !== null && hasRoom) {
+          g.append('text')
+            .attr('class', 'kid-age')
+            .attr('x', kx + 1)
+            .attr('y', cy + 4.5)
+            .attr('font-size', 12)
+            .attr('fill', 'var(--grampsjs-body-font-color-60)')
+            .style('pointer-events', 'none')
+            .text(age)
+        }
+      })
 
       // marriage marker(s), from the secondary family-events lookup
       ;(person?.extended?.families ?? []).forEach(fam => {
@@ -831,6 +898,7 @@ export function LifespanChart(
   gToday.attr('clip-path', `url(#${uid}-clip)`)
 
   drawAxis(x)
+  drawLabels()
   drawFrame(x)
 
   const zoomBehavior = d3zoom()
@@ -870,6 +938,17 @@ export function LifespanChart(
     })
 
   svg.call(zoomBehavior)
+  // d3-zoom lets a wheel event through at the zoom limits, where Ctrl/⌘ +
+  // wheel would zoom the whole page
+  svg.on(
+    'wheel.lifespan',
+    event => {
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault()
+      }
+    },
+    {passive: false}
+  )
   if (initialZoom) {
     svg.call(zoomBehavior.transform, initialZoom)
   } else {

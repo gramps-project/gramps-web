@@ -61,12 +61,28 @@ class GrampsjsLifespanChart extends GrampsjsChartBase {
   firstUpdated() {
     super.firstUpdated()
     // The controls and the selected person of the view lie over the chart,
-    // so the first row starts below them
-    const root = this.getRootNode()
+    // so the first row starts below them. The selected person is rendered
+    // only once it has loaded, so the elements are looked up again when the
+    // view adds one.
     this._overlayObserver = new ResizeObserver(() => this._measureTopPadding())
+    this._observedOverlays = new Set()
+    this._observeOverlays()
+    const wrapper =
+      this.getRootNode().querySelector?.('#controls')?.parentElement
+    if (wrapper) {
+      this._overlayMutations = new MutationObserver(() =>
+        this._observeOverlays()
+      )
+      this._overlayMutations.observe(wrapper, {childList: true})
+    }
+  }
+
+  _observeOverlays() {
+    const root = this.getRootNode()
     ;['#controls', '#selected-person'].forEach(selector => {
       const element = root.querySelector?.(selector)
-      if (element) {
+      if (element && !this._observedOverlays.has(element)) {
+        this._observedOverlays.add(element)
         this._overlayObserver.observe(element)
       }
     })
@@ -76,6 +92,7 @@ class GrampsjsLifespanChart extends GrampsjsChartBase {
   disconnectedCallback() {
     super.disconnectedCallback()
     this._overlayObserver?.disconnect()
+    this._overlayMutations?.disconnect()
   }
 
   // The space above the first row is the height of what lies over the chart
@@ -111,6 +128,12 @@ class GrampsjsLifespanChart extends GrampsjsChartBase {
       this._scrollToRoot = false
       this.viewport.centreRoot()
     }
+    if (this._focusKey) {
+      this.renderRoot
+        .querySelector(`svg [data-focus="${this._focusKey}"]`)
+        ?.focus({preventScroll: true})
+      this._focusKey = null
+    }
   }
 
   willUpdate(changed) {
@@ -120,6 +143,11 @@ class GrampsjsLifespanChart extends GrampsjsChartBase {
       ?.getElementById('container')
       ?.querySelector('svg')
     this._savedZoom = svg ? zoomTransform(svg) : null
+    // The chart is rebuilt, which would drop the keyboard focus of a bar or a
+    // name
+    this._focusKey = svg?.contains(this.renderRoot.activeElement)
+      ? this.renderRoot.activeElement.getAttribute('data-focus')
+      : null
     if (changed.has('data')) {
       this._fetchFamilyEvents()
     }
@@ -151,36 +179,17 @@ class GrampsjsLifespanChart extends GrampsjsChartBase {
     }
   }
 
-  // The texts are translated in the context of this chart, as the generic
-  // strings can differ in other contexts. Without a translation for the
-  // context, the string without context is used.
-  _lifespan(s, ...args) {
-    return this._p('Lifespan chart', s, ...args)
-  }
-
   chartLabels() {
     return {
       generations: [
-        this._lifespan('Central Person'),
-        this._lifespan('Parents'),
-        this._lifespan('Grandparents'),
-        this._lifespan('Great-grandparents'),
+        this._('Central Person'),
+        this._('Parents'),
+        this._('Grandparents'),
+        this._('Great-grandparents'),
       ],
-      // The fourth generation is the 2nd great-grandparents
-      generation: gen =>
-        this._lifespan('%s great-grandparents', this._ordinal(gen - 2)),
-      children: this._lifespan('Children'),
+      generation: gen => this._('Ancestors, generation %s', gen),
+      children: this._('Children'),
     }
-  }
-
-  // The ordinal number n as in "2nd", "3rd", "4th"
-  _ordinal(n) {
-    const lastTwo = n % 100
-    const suffix =
-      lastTwo >= 11 && lastTwo <= 13
-        ? '%sth'
-        : {1: '%sst', 2: '%snd', 3: '%srd'}[n % 10] ?? '%sth'
-    return this._lifespan(suffix, n)
   }
 
   renderChart() {

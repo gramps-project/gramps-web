@@ -213,11 +213,6 @@ function renderFanColorControls(view) {
   `
 }
 
-// The connection controls of the relationship chart: a button that opens a
-// person picker or, while the chart shows how the person is related to
-// another one, a chip with that person's name that removes the connection,
-// and a chip that restricts the connection to blood relatives. The backend
-// needs the fast connection rule.
 // Buttons that zoom the time axis of the lifespan chart
 function renderLifespanZoomControls(view) {
   const button = (id, action, path, label) => html`
@@ -237,6 +232,11 @@ function renderLifespanZoomControls(view) {
   `
 }
 
+// The connection controls of the relationship chart: a button that opens a
+// person picker or, while the chart shows how the person is related to
+// another one, a chip with that person's name that removes the connection,
+// and a chip that restricts the connection to blood relatives. The backend
+// needs the fast connection rule.
 function renderConnectionControls(view) {
   if (!hasConnectionRule(view.appState?.dbInfo)) {
     return ''
