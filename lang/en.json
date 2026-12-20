@@ -558,5 +558,11 @@
   "Central Person": "Central Person",
   "Grandparents": "Grandparents",
   "Great-grandparents": "Great-grandparents",
-  "Ancestors, generation %s": "Ancestors, generation %s"
+  "Ancestors, generation %s": "Ancestors, generation %s",
+  "Group by": "Group by",
+  "%s media": "%s media",
+  "Without source": "Without source",
+  "Without person": "Without person",
+  "Without place": "Without place",
+  "Without date": "Without date"
 }

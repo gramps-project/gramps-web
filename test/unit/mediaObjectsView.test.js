@@ -282,3 +282,95 @@ describe('the privacy of media in the list', () => {
     expect(renderItem({...row, private: true}, false)).not.toContain(mdiLock)
   })
 })
+
+describe('media in folders', () => {
+  // three media cited for two sources, with pages of two media
+  function makeGrouped(path = 'medialist/source/s1') {
+    const [page, pageId = '', pageId2 = ''] = path.split('/')
+    const cited = (handle, citation) => ({handle, backlinks: {citation}})
+    const view = makeView({
+      rows: [cited('a', ['c1']), cited('b', ['c1']), cited('c', ['c1', 'c2'])],
+    })
+    view.appState = {
+      path: {page, pageId, pageId2},
+      settings: {},
+      i18n: {lang: 'en'},
+    }
+    view._pageSize = 2
+    const citation = (handle, source) => ({
+      handle,
+      source_handle: source,
+      profile: {source: {title: source}},
+    })
+    view._groupData = {
+      citations: [citation('c1', 's1'), citation('c2', 's2')],
+      events: [],
+      sources: [],
+    }
+    view._updateLocation()
+    return view
+  }
+
+  const go = (view, path) => {
+    const [page, pageId = '', pageId2 = ''] = path.split('/')
+    view.appState = {...view.appState, path: {page, pageId, pageId2}}
+    view._updateLocation()
+  }
+
+  it('shows the page of the open folder', () => {
+    const view = makeGrouped()
+    expect(view._pageRows.map(row => row.handle)).toEqual(['a', 'b'])
+    expect(view._matchCount).toBe(3)
+    view._page = 2
+    expect(view._pageRows.map(row => row.handle)).toEqual(['c'])
+  })
+
+  it('steps through all pages of the folder in the lightbox', () => {
+    const view = makeGrouped()
+    view._handleLightboxRight(fromLightbox)
+    view._handleLightboxRight(fromLightbox)
+    expect([view._page, view._lightboxIndex]).toEqual([2, 0])
+    view._handleLightboxRight(fromLightbox)
+    expect([view._page, view._lightboxIndex]).toEqual([2, 0])
+    view._handleLightboxLeft(fromLightbox)
+    expect([view._page, view._lightboxIndex]).toEqual([1, 1])
+  })
+
+  it('selects all media of the folder only', async () => {
+    const view = makeGrouped('medialist/source/s2')
+    await view._selectAllMatching()
+    expect(view._selectedHandles).toEqual(['c'])
+  })
+
+  it('returns to the same page of the folders', () => {
+    const view = makeGrouped('medialist/source')
+    view._page = 3
+    go(view, 'medialist/source/s1')
+    expect(view._page).toBe(1)
+    go(view, 'medialist/source')
+    expect(view._page).toBe(3)
+    go(view, 'medialist/person')
+    expect(view._page).toBe(1)
+  })
+
+  it('keeps the folder while another page is shown', () => {
+    const view = makeGrouped()
+    go(view, 'media/O0001')
+    expect([view._groupBy, view._folderKey]).toEqual(['source', 's1'])
+  })
+
+  it('uses the saved grouping without one in the path', () => {
+    const view = makeGrouped('medialist')
+    expect(view._isGrouped).toBe(false)
+    view.appState.settings = {mediaGroupBy: 'place'}
+    view._updateLocation()
+    expect(view._groupBy).toBe('place')
+    expect(view._showsFolders).toBe(true)
+  })
+
+  it('waits for media loaded with their links', () => {
+    const view = makeGrouped()
+    view._rawData = rowsOf('a', 'b')
+    expect(view._folders).toBe(null)
+  })
+})
