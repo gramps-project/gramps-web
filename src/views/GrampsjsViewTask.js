@@ -4,7 +4,6 @@ import '../components/GrampsjsTask.js'
 import {GrampsjsViewSource} from './GrampsjsViewSource.js'
 import {fireEvent, isKeyEventInInput} from '../util.js'
 import {taskNote} from '../taskConstants.js'
-import {objectHistoryUrl, taskHistory} from '../taskHistory.js'
 import {
   backlinkLinks,
   citationsUrl,
@@ -23,14 +22,14 @@ const NOTE_FORMAT = encodeURIComponent(
 // The page of a task, edited in place. It has no edit mode, so the FAB and
 // the edit mode shortcut do nothing; the page deletes the task itself.
 //
-// Besides the task, opening it loads the description as HTML and, for users
-// who may see the history, the changes of the task and of its description;
-// the citations of the task only if it has any.
+// Besides the task, opening it loads the description as HTML, for users who
+// may see the revisions when the task was added, and the citations of the
+// task if it has any.
 export class GrampsjsViewTask extends GrampsjsViewSource {
   static get properties() {
     return {
       _noteHtml: {type: String},
-      _history: {type: Array},
+      _created: {type: Number},
       _citations: {type: Array},
       _order: {type: Array},
     }
@@ -43,13 +42,12 @@ export class GrampsjsViewTask extends GrampsjsViewSource {
     this._order = []
     this._extrasKeys = null
     this._extrasRequest = 0
-    this._raw = {sourceChanges: null, noteChanges: [], noteHtml: ''}
     this._boundHandleKey = this._handleKey.bind(this)
   }
 
   _resetExtras() {
     this._noteHtml = ''
-    this._history = null
+    this._created = 0
     this._citations = []
   }
 
@@ -76,7 +74,7 @@ export class GrampsjsViewTask extends GrampsjsViewSource {
         .saveNote="${data => this._saveNote(data)}"
         .source="${this._data}"
         .noteHtml="${this._noteHtml}"
-        .history="${this._history}"
+        .created="${this._created}"
         .links="${this._links}"
         .order="${this._order}"
         .appState="${this.appState}"
@@ -100,73 +98,56 @@ export class GrampsjsViewTask extends GrampsjsViewSource {
     this._loadExtras(data)
   }
 
-  // Loads what the page shows besides the task. The description and its
-  // history load again only if the note changed, the task's history only if
-  // the task changed, and its citations only when another task is shown.
+  // Loads what the page shows besides the task. The description loads again
+  // only if the note changed, the rest only when another task is shown.
   async _loadExtras(data) {
     const note = taskNote(data)
     const lang = this.appState.i18n?.lang || 'en'
     const keys = {
       task: data.handle,
-      source: `${data.handle}:${data.change}`,
       note: `${note?.handle}:${note?.change}:${lang}`,
     }
     // compared with what was shown last, so a load that a newer one
     // overtook is fetched again
     const last = this._extrasKeys ?? {}
-    if (keys.task !== last.task) {
+    const taskChanged = keys.task !== last.task
+    const noteChanged = taskChanged || keys.note !== last.note
+    if (taskChanged) {
       this._resetExtras()
     }
     this._extrasRequest += 1
     const request = this._extrasRequest
-    const canViewHistory = Boolean(this.appState.permissions?.canViewPrivate)
     const get = url => this.appState.apiGet(url, {background: true})
-    const noteChanged = keys.note !== last.note
-    const [noteRes, noteHistory, sourceHistory, citations] = await Promise.all([
+    const [noteRes, revisions, citations] = await Promise.all([
       note && noteChanged
         ? get(
             `/api/notes/${note.handle}?locale=${lang}&formats=html&format_options=${NOTE_FORMAT}`
           )
         : null,
-      canViewHistory && note && noteChanged
-        ? get(objectHistoryUrl('Note', note.handle))
+      taskChanged && this.appState.permissions?.canViewPrivate
+        ? get(
+            `/api/transactions/history/objects/Source/${data.handle}?sort=id&page=1&pagesize=1`
+          )
         : null,
-      canViewHistory && keys.source !== last.source
-        ? get(objectHistoryUrl('Source', data.handle))
-        : null,
-      keys.task !== last.task && data.backlinks?.citation?.length > 0
+      taskChanged && data.backlinks?.citation?.length > 0
         ? get(citationsUrl(data.gramps_id))
         : null,
     ])
     if (request !== this._extrasRequest) {
       return
     }
-    if (keys.task !== last.task) {
-      this._raw = {sourceChanges: null, noteChanges: [], noteHtml: ''}
-    }
     this._extrasKeys = keys
-    const raw = this._raw
     if (noteChanged) {
-      raw.noteHtml = noteRes?.data?.formatted?.html ?? ''
-      raw.noteChanges = Array.isArray(noteHistory?.data) ? noteHistory.data : []
+      this._noteHtml = noteRes?.data?.formatted?.html ?? ''
     }
-    if (Array.isArray(sourceHistory?.data)) {
-      raw.sourceChanges = sourceHistory.data
+    // the first revision, unless the task is older than the history
+    const first = revisions?.data?.[0]
+    if (first?.trans_type === 0) {
+      this._created = first.timestamp
     }
     if (Array.isArray(citations?.data)) {
       this._citations = citations.data
     }
-    this._noteHtml = raw.noteHtml
-    this._history = raw.sourceChanges ? this._makeHistory(data) : null
-  }
-
-  _makeHistory(data) {
-    const tagNames = Object.fromEntries(
-      (data.extended?.tags ?? []).map(tag => [tag.handle, tag.name])
-    )
-    return taskHistory(this._raw, (s, ...args) => this._(s, ...args), {
-      tagNames,
-    })
   }
 
   // j and k step to the next and previous task of the list

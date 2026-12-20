@@ -1,6 +1,6 @@
 /*
 The page of a task, edited in place. The content is on the left: title,
-description with its checklist, linked objects, attachments and history. A
+description with its checklist, linked objects, attachments and revisions. A
 column of properties is on the right, above the content on narrow screens.
 Viewers without edit rights see the same page with plain values.
 */
@@ -12,11 +12,10 @@ import {
   mdiChevronDown,
   mdiChevronUp,
   mdiClose,
-  mdiContentCopy,
+  mdiContentSave,
   mdiDelete,
   mdiDotsVertical,
-  mdiLock,
-  mdiLockOpenVariant,
+  mdiPencil,
 } from '@mdi/js'
 import {
   PRIORITY_ICONS,
@@ -33,13 +32,10 @@ import {
   checklistProgress,
   toggleChecklistItem,
 } from '../taskChecklist.js'
-import {lastHistoryEntry, userDisplayName} from '../taskHistory.js'
 import {taskNeighbours} from '../taskNav.js'
-import {tagColorToCss} from '../color.js'
 import {sharedStyles} from '../SharedStyles.js'
 
 import '@material/web/button/filled-button.js'
-import '@material/web/button/outlined-button.js'
 import '@material/web/button/text-button.js'
 import '@material/web/dialog/dialog.js'
 import '@material/web/iconbutton/icon-button.js'
@@ -51,6 +47,9 @@ import './GrampsjsEditor.js'
 import './GrampsjsFormNewTag.js'
 import './GrampsjsIcon.js'
 import './GrampsjsGallery.js'
+import './GrampsjsObjectActions.js'
+import './GrampsjsObjectRevisions.js'
+import './GrampsjsTags.js'
 import './GrampsjsTooltip.js'
 import './GrampsjsNoteContent.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
@@ -62,9 +61,6 @@ import {
   prettyTimeDiffTimestamp,
 } from '../util.js'
 
-// the entries of the history shown before "Show all"
-const HISTORY_SHOWN = 8
-
 export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
     return [
@@ -72,43 +68,23 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       css`
         :host {
           display: block;
-          --task-border: var(--grampsjs-body-font-color-10);
           --task-hover: var(--grampsjs-body-font-color-5, rgba(0, 0, 0, 0.05));
-          --task-secondary: var(--grampsjs-text-secondary-color);
         }
 
         .header {
           display: flex;
           flex-wrap: wrap;
           align-items: center;
-          gap: 8px;
-          min-height: 44px;
-          margin: 8px 0 16px;
+          gap: 4px;
+          margin-top: 8px;
         }
 
-        .header .spacer {
+        .spacer {
           flex-grow: 1;
         }
 
-        #private {
-          display: inline-flex;
-          color: var(--task-secondary);
-        }
-
-        .position {
-          color: var(--task-secondary);
-          font-size: 14px;
-          margin-right: 4px;
-        }
-
-        md-icon-button.nav {
-          --md-icon-button-icon-size: 20px;
-          --md-icon-button-state-layer-height: 36px;
-          --md-icon-button-state-layer-width: 36px;
-          width: 36px;
-          height: 36px;
-          border: 1px solid var(--task-border);
-          border-radius: 10px;
+        .secondary {
+          color: var(--grampsjs-text-secondary-color);
         }
 
         .menu-anchor {
@@ -122,94 +98,72 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         }
 
         article {
-          flex: 999 1 420px;
+          flex: 1 1 420px;
           min-width: 0;
-          display: flex;
-          flex-direction: column;
-          gap: 28px;
         }
 
         aside {
           flex: 0 0 300px;
           box-sizing: border-box;
           max-width: 100%;
-          border: 1px solid var(--task-border);
-          border-radius: 16px;
+          margin-top: 10px;
           padding: 8px;
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-          position: sticky;
-          top: calc(var(--grampsjs-app-bar-height, 64px) + 16px);
+          border: 1px solid var(--grampsjs-divider-color);
+          border-radius: 16px;
         }
 
         @media (max-width: 900px) {
           .layout {
             flex-direction: column-reverse;
             align-items: stretch;
+            gap: 16px;
           }
 
+          article,
           aside {
-            position: static;
             flex-basis: auto;
           }
         }
 
-        h2.title {
-          margin: 0;
-          font-size: 26px;
-          line-height: 1.3;
-          font-weight: 500;
-          overflow-wrap: anywhere;
-        }
+        /* keep the header on one line on phones */
+        @media (max-width: 600px) {
+          .header {
+            gap: 0;
+          }
 
-        .meta {
-          margin-top: 6px;
-          color: var(--task-secondary);
-          font-size: 13px;
-        }
-
-        section {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          min-width: 0;
+          .header md-icon-button {
+            --md-icon-button-state-layer-width: 32px;
+            --md-icon-button-state-layer-height: 32px;
+            width: 32px;
+            height: 32px;
+          }
         }
 
         .section-heading {
           display: flex;
           align-items: center;
-          gap: 10px;
-          min-height: 32px;
+          gap: 4px;
+          min-height: 40px;
+          margin-top: 2em;
+          margin-bottom: 12px;
         }
 
         .section-heading h3 {
           margin: 0;
-          font-size: 13px;
-          font-weight: 600;
-          color: var(--task-secondary);
-          text-transform: uppercase;
-          letter-spacing: 0.04em;
-        }
-
-        .section-heading .spacer {
-          flex-grow: 1;
         }
 
         .progress {
           display: flex;
           align-items: center;
           gap: 8px;
-          font-size: 12px;
-          color: var(--task-secondary);
+          margin-left: 8px;
         }
 
         .progress-bar {
           width: 120px;
-          max-width: 30vw;
           height: 6px;
           border-radius: 3px;
-          background: var(--task-border);
+          background: var(--grampsjs-divider-color);
           overflow: hidden;
         }
 
@@ -219,145 +173,43 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         }
 
         .description {
-          position: relative;
-          border-radius: 12px;
-          padding: 4px 10px;
-          margin-left: -10px;
-          --grampsjs-note-font-size: 15px;
-          --grampsjs-note-line-height: 1.6em;
+          --grampsjs-note-column-width: auto;
         }
 
         .description.editable {
           cursor: text;
         }
 
-        .description.editable:hover {
-          background: var(--task-hover);
-        }
-
-        .sr-only-focusable {
-          position: absolute;
-          right: 4px;
-          top: 4px;
-          opacity: 0;
-          pointer-events: none;
-        }
-
-        .sr-only-focusable:focus-within {
-          opacity: 1;
-          pointer-events: auto;
-        }
-
-        .placeholder {
-          font: inherit;
-          text-align: left;
-          padding: 12px;
-          border: 1px dashed var(--grampsjs-body-font-color-20);
-          border-radius: 12px;
-          background: transparent;
-          color: var(--task-secondary);
-          cursor: pointer;
-        }
-
         .controls {
-          display: flex;
-          gap: 8px;
-          margin-top: 8px;
+          margin: 0.7em 0;
         }
 
         .links {
           display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-        }
-
-        a.link-chip {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          min-height: 36px;
-          max-width: 100%;
-          box-sizing: border-box;
-          padding: 0 12px 0 8px;
-          border: 1px solid var(--task-border);
-          border-radius: 10px;
-          text-decoration: none;
-          color: var(--grampsjs-body-font-color);
-        }
-
-        a.link-chip:hover {
-          background: var(--task-hover);
-        }
-
-        .link-type {
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          font-size: 11px;
-          font-weight: 600;
-          color: var(--md-sys-color-primary);
-          text-transform: uppercase;
-          letter-spacing: 0.03em;
-          flex-shrink: 0;
-        }
-
-        .link-label {
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          min-width: 0;
-        }
-
-        .link-id {
-          font-size: 12px;
-          color: var(--task-secondary);
-          flex-shrink: 0;
-        }
-
-        .history {
-          border-top: 1px solid var(--task-border);
-          padding-top: 20px;
-        }
-
-        .history-entry {
-          font-size: 14px;
-          display: flex;
-          gap: 10px;
-          align-items: flex-start;
-        }
-
-        .history-entry .body {
-          display: flex;
           flex-direction: column;
-          gap: 2px;
-          padding-top: 2px;
-          min-width: 0;
+          gap: 12px;
+        }
+
+        .link {
+          display: flex;
+          align-items: center;
+          gap: 8px;
           overflow-wrap: anywhere;
-        }
-
-        #btn-history-all {
-          align-self: flex-start;
-        }
-
-        .history-entry .when {
-          font-size: 12px;
-          color: var(--task-secondary);
         }
 
         .prop-row {
           display: flex;
           align-items: center;
-          gap: 10px;
+          gap: 8px;
           width: 100%;
           min-height: 40px;
           box-sizing: border-box;
-          padding: 0 10px;
+          padding: 4px 8px;
           border: 0;
-          border-radius: 10px;
+          border-radius: 8px;
           background: transparent;
           font: inherit;
-          font-size: 14px;
-          color: var(--grampsjs-body-font-color);
+          color: inherit;
           text-align: left;
         }
 
@@ -370,92 +222,30 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
           background: var(--task-hover);
         }
 
+        button.prop-row:focus-visible {
+          outline: 2px solid var(--md-sys-color-primary);
+          outline-offset: 2px;
+        }
+
+        /* like the terms of the details on object pages */
         .prop-label {
-          flex: 0 0 96px;
-          color: var(--task-secondary);
-          font-size: 13px;
+          flex: 0 0 104px;
+          font-size: 14px;
+          color: var(--grampsjs-text-secondary-color);
+          overflow-wrap: anywhere;
         }
 
         .prop-value {
           display: flex;
           align-items: center;
           gap: 8px;
-          flex-grow: 1;
           min-width: 0;
-          font-weight: 500;
+          overflow-wrap: anywhere;
         }
 
-        .prop-value .text {
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        .prop-value .none {
-          color: var(--task-secondary);
-          font-weight: 400;
-        }
-
-        .divider {
-          height: 1px;
-          background: var(--task-border);
-          margin: 6px 4px;
-        }
-
-        .tags {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
-          padding: 6px 10px 8px;
-        }
-
-        .tag {
-          display: inline-flex;
-          align-items: center;
-          gap: 2px;
-          font-size: 12px;
-          padding: 4px 10px;
-          border-radius: 12px;
-          color: var(--tag-color);
-          background: color-mix(
-            in srgb,
-            var(--tag-color) 14%,
-            var(--md-sys-color-surface)
-          );
-        }
-
-        .tag button {
-          display: inline-flex;
-          border: 0;
-          padding: 0;
-          margin: 0 -4px 0 2px;
-          background: transparent;
-          color: inherit;
-          cursor: pointer;
-          border-radius: 50%;
-        }
-
-        .tag-add {
-          font: inherit;
-          font-size: 12px;
-          padding: 4px 10px;
-          border-radius: 12px;
-          border: 1px dashed var(--grampsjs-body-font-color-30);
-          background: transparent;
-          color: var(--task-secondary);
-          cursor: pointer;
-        }
-
-        button:focus-visible,
-        a:focus-visible {
-          outline: 2px solid var(--md-sys-color-primary);
-          outline-offset: 2px;
-        }
-
-        .danger {
-          --md-menu-item-label-text-color: var(
-            --grampsjs-alert-error-font-color
-          );
+        grampsjs-tags {
+          display: block;
+          padding: 0 8px;
         }
       `,
     ]
@@ -466,8 +256,8 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       source: {type: Object},
       // the description note as HTML with links to object pages
       noteHtml: {type: String},
-      // the entries of taskHistory(), or null if the history is not shown
-      history: {type: Array},
+      // when the task was added, in seconds, or 0 if unknown
+      created: {type: Number},
       // the linked objects, as [{objectType, grampsId, label}]
       links: {type: Array},
       // the order of the task list, as [[handle, gramps_id]]
@@ -480,7 +270,6 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       _dialogContent: {type: String},
       _openMenu: {type: String},
       _pendingText: {type: Object},
-      _showAllHistory: {type: Boolean},
     }
   }
 
@@ -488,7 +277,7 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     super()
     this.source = {}
     this.noteHtml = ''
-    this.history = null
+    this.created = 0
     this.links = []
     this.order = []
     // Saves the note data; resolves to whether the save succeeded
@@ -501,7 +290,6 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     this._openMenu = ''
     // the description text after a checkbox was toggled, until it reloads
     this._pendingText = null
-    this._showAllHistory = false
   }
 
   get canEdit() {
@@ -518,7 +306,6 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     ) {
       this._editingNote = false
       this._editingGallery = false
-      this._showAllHistory = false
     }
   }
 
@@ -530,20 +317,17 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       ${this._renderHeader()}
       <div class="layout">
         <article>
-          <div>
-            <h2 class="title">
-              <grampsjs-editable-title
-                .value="${this.source.title}"
-                prop="title"
-                required
-                ?editable="${this.canEdit}"
-                .appState="${this.appState}"
-              ></grampsjs-editable-title>
-            </h2>
-            ${this._renderMeta()}
-          </div>
+          <h2>
+            <grampsjs-editable-title
+              .value="${this.source.title}"
+              prop="title"
+              required
+              ?editable="${this.canEdit}"
+              .appState="${this.appState}"
+            ></grampsjs-editable-title>
+          </h2>
           ${this._renderDescription()} ${this._renderLinks()}
-          ${this._renderAttachments()} ${this._renderHistory()}
+          ${this._renderAttachments()} ${this._renderRevisions()}
         </article>
         ${this._renderProperties()}
       </div>
@@ -551,155 +335,120 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     `
   }
 
-  // position in the list, previous and next, Done and the menu
+  // position in the list, previous and next, privacy and link, Done and the
+  // menu
   _renderHeader() {
     const {position, total, prev, next} = this._neighbours
-    const done = this._status === 'Done'
     return html`
       <div class="header">
         ${position > 0
           ? html`
-              <span class="position"
-                >${this._('%s of %s', position, total)}</span
-              >
-              <md-icon-button
-                class="nav"
-                id="btn-prev"
-                ?disabled="${!prev}"
-                aria-label="${this._('Previous task (k)')}"
-                @click="${() => this._navigate(prev)}"
-              >
-                <grampsjs-icon path="${mdiChevronUp}"></grampsjs-icon>
-              </md-icon-button>
-              <grampsjs-tooltip for="btn-prev" .appState="${this.appState}"
-                >${this._('Previous task (k)')}</grampsjs-tooltip
-              >
-              <md-icon-button
-                class="nav"
-                id="btn-next"
-                ?disabled="${!next}"
-                aria-label="${this._('Next task (j)')}"
-                @click="${() => this._navigate(next)}"
-              >
-                <grampsjs-icon path="${mdiChevronDown}"></grampsjs-icon>
-              </md-icon-button>
-              <grampsjs-tooltip for="btn-next" .appState="${this.appState}"
-                >${this._('Next task (j)')}</grampsjs-tooltip
-              >
+              <span class="position secondary">${position} / ${total}</span>
+              ${this._renderNavButton('prev', this._('Previous'), prev)}
+              ${this._renderNavButton('next', this._('Next'), next)}
             `
           : ''}
         <span class="spacer"></span>
-        ${this.source.private
-          ? html`<span
-              id="private"
-              role="img"
-              aria-label="${this._('Record is private')}"
-              title="${this._('Record is private')}"
-              ><grampsjs-icon
-                path="${mdiLock}"
-                color="currentColor"
-                height="18"
-                width="18"
-              ></grampsjs-icon
-            ></span>`
-          : ''}
-        ${this.canEdit
-          ? done
-            ? html`<md-outlined-button
-                id="btn-done"
-                @click="${() => this._setStatus('Open')}"
-                >${this._('Reopen')}</md-outlined-button
-              >`
-            : html`<md-filled-button
-                id="btn-done"
-                @click="${() => this._setStatus('Done')}"
-              >
-                <grampsjs-icon
-                  slot="icon"
-                  path="${mdiCheck}"
-                  color="currentColor"
-                ></grampsjs-icon>
-                ${this._('Done')}
-              </md-filled-button>`
-          : ''}
-        <span class="menu-anchor">
-          <md-icon-button
-            id="btn-more"
-            aria-label="${this._('More options')}"
-            aria-haspopup="menu"
-            aria-expanded="${this._openMenu === 'more'}"
-            @click="${() => this._toggleMenu('more')}"
-          >
-            <grampsjs-icon path="${mdiDotsVertical}"></grampsjs-icon>
-          </md-icon-button>
-          ${this._renderMoreMenu()}
-        </span>
+        <grampsjs-object-actions
+          .data="${this.source}"
+          .appState="${this.appState}"
+          ?edit="${this.canEdit}"
+          hideBookmark
+        ></grampsjs-object-actions>
+        ${this.canEdit ? this._renderEditActions() : ''}
       </div>
     `
   }
 
-  _renderMoreMenu() {
-    const isPrivate = Boolean(this.source.private)
+  _renderNavButton(key, label, grampsId) {
+    const id = `btn-${key}`
     return html`
-      <md-menu
-        id="menu-more"
-        anchor="btn-more"
-        positioning="popover"
-        ?open="${this._openMenu === 'more'}"
-        @closed="${this._handleMenuClosed('more')}"
-        @close-menu="${menuSelectionHandler(item =>
-          this._handleMoreAction(item.dataset.value)
-        )}"
+      <md-icon-button
+        id="${id}"
+        ?disabled="${!grampsId}"
+        aria-label="${label}"
+        @click="${() => this._navigate(grampsId)}"
       >
-        <md-menu-item data-value="copy">
-          <grampsjs-icon slot="start" path="${mdiContentCopy}"></grampsjs-icon>
-          <div slot="headline">${this._('Copy link')}</div>
-        </md-menu-item>
-        <md-menu-item data-value="source">
-          <grampsjs-icon
-            slot="start"
-            path="${objectIconPath.source}"
-          ></grampsjs-icon>
-          <div slot="headline">${this._('Open as source')}</div>
-        </md-menu-item>
-        ${this.canEdit
-          ? html`
-              <md-menu-item data-value="private">
-                <grampsjs-icon
-                  slot="start"
-                  path="${isPrivate ? mdiLockOpenVariant : mdiLock}"
-                ></grampsjs-icon>
-                <div slot="headline">
-                  ${isPrivate ? this._('Make public') : this._('Make private')}
-                </div>
-              </md-menu-item>
-              <md-menu-item data-value="delete" class="danger">
-                <grampsjs-icon
-                  slot="start"
-                  path="${mdiDelete}"
-                  color="var(--grampsjs-alert-error-font-color)"
-                ></grampsjs-icon>
-                <div slot="headline">${this._('_Delete')}</div>
-              </md-menu-item>
-            `
-          : ''}
-      </md-menu>
+        <grampsjs-icon
+          path="${key === 'prev' ? mdiChevronUp : mdiChevronDown}"
+        ></grampsjs-icon>
+      </md-icon-button>
+      <grampsjs-tooltip for="${id}" .appState="${this.appState}"
+        >${label}</grampsjs-tooltip
+      >
     `
   }
 
-  // who changed the task last, if the history is known
-  _renderMeta() {
-    const last = lastHistoryEntry(this.history ?? [])
-    if (!last?.user) {
-      return ''
-    }
-    return html`<div class="meta">
-      ${this._(
-        'Last changed by %s %s',
-        userDisplayName(last.user),
-        prettyTimeDiffTimestamp(last.timestamp, this._lang)
-      )}
-    </div>`
+  _renderEditActions() {
+    return html`
+      ${this._status === 'Done'
+        ? ''
+        : html`<md-filled-button
+            id="btn-done"
+            @click="${() => this._setAttribute('Status', 'Done')}"
+          >
+            <grampsjs-icon
+              slot="icon"
+              path="${mdiCheck}"
+              color="currentColor"
+            ></grampsjs-icon>
+            ${this._('Done')}
+          </md-filled-button>`}
+      <span class="menu-anchor">
+        <md-icon-button
+          id="btn-more"
+          aria-label="${this._('More options')}"
+          aria-haspopup="menu"
+          aria-expanded="${this._openMenu === 'more'}"
+          @click="${() => this._toggleMenu('more')}"
+        >
+          <grampsjs-icon path="${mdiDotsVertical}"></grampsjs-icon>
+        </md-icon-button>
+        <md-menu
+          id="menu-more"
+          anchor="btn-more"
+          positioning="popover"
+          ?open="${this._openMenu === 'more'}"
+          @closed="${this._handleMenuClosed('more')}"
+          @close-menu="${menuSelectionHandler(item =>
+            this._handleMoreAction(item.dataset.value)
+          )}"
+        >
+          <md-menu-item data-value="source">
+            <grampsjs-icon
+              slot="start"
+              path="${objectIconPath.source}"
+            ></grampsjs-icon>
+            <div slot="headline">${this._('Edit Source')}</div>
+          </md-menu-item>
+          <md-menu-item data-value="delete">
+            <grampsjs-icon slot="start" path="${mdiDelete}"></grampsjs-icon>
+            <div slot="headline">${this._('_Delete')}</div>
+          </md-menu-item>
+        </md-menu>
+      </span>
+    `
+  }
+
+  // an icon button in the colour of the edit buttons of other pages
+  _renderEditButton(id, path, label, onClick, disabled = false) {
+    return html`
+      <md-icon-button
+        id="${id}"
+        class="edit"
+        ?disabled="${disabled}"
+        aria-label="${label}"
+        @click="${onClick}"
+      >
+        <grampsjs-icon
+          path="${path}"
+          color="var(--mdc-theme-secondary)"
+        ></grampsjs-icon>
+      </md-icon-button>
+      <grampsjs-tooltip for="${id}" .appState="${this.appState}"
+        >${label}</grampsjs-tooltip
+      >
+    `
   }
 
   _renderDescription() {
@@ -713,13 +462,21 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       <section aria-labelledby="h-desc">
         <div class="section-heading">
           <h3 id="h-desc">${this._('Description')}</h3>
+          ${this.canEdit && !this._editingNote
+            ? this._renderEditButton(
+                'btn-edit-note',
+                mdiPencil,
+                this._('Edit'),
+                this._handleEditNote
+              )
+            : ''}
           ${total > 0 && !this._editingNote
-            ? html`<span class="progress">
-                ${this._('%s of %s', done, total)}
+            ? html`<span class="progress secondary">
+                ${done} / ${total}
                 <span
                   class="progress-bar"
                   role="progressbar"
-                  aria-label="${this._('Checklist')}"
+                  aria-labelledby="h-desc"
                   aria-valuemin="0"
                   aria-valuemax="${total}"
                   aria-valuenow="${done}"
@@ -747,38 +504,33 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
           @keydown="${this._handleEditorKeyDown}"
         ></grampsjs-editor>
         <div class="controls">
-          <md-filled-button
-            id="btn-save-note"
-            ?disabled="${this._savingNote}"
-            @click="${this._handleSaveNote}"
-            >${this._('_Save')}</md-filled-button
-          >
-          <md-text-button
-            id="btn-cancel-note"
-            ?disabled="${this._savingNote}"
-            @click="${this._handleCancelNote}"
-            >${this._('Cancel')}</md-text-button
-          >
+          ${this._renderEditButton(
+            'btn-save-note',
+            mdiContentSave,
+            this._('_Save'),
+            this._handleSaveNote,
+            this._savingNote
+          )}
+          ${this._renderEditButton(
+            'btn-cancel-note',
+            mdiClose,
+            this._('Cancel'),
+            this._handleCancelNote,
+            this._savingNote
+          )}
         </div>
       `
     }
     if (!note) {
-      return html`<button
-        type="button"
-        class="placeholder"
-        id="btn-add-note"
-        @click="${this._handleEditNote}"
-      >
-        ${this._('Add a description')}
-      </button>`
+      return ''
     }
     // Clicking the text edits it; links and checkboxes keep their own
-    // clicks. The button that does the same by keyboard shows on focus.
+    // clicks. The button in the heading does the same by
+    // keyboard.
     /* eslint-disable lit-a11y/click-events-have-key-events */
     return html`
       <div
         class="${classMap({description: true, editable: this.canEdit})}"
-        title="${this.canEdit ? this._('Click to edit') : nothing}"
         @click="${this._handleDescriptionClick}"
         @checklist:toggle="${this._handleChecklistToggle}"
       >
@@ -792,15 +544,6 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
           this._pendingText !== null ||
           !this.noteHtml}"
         ></grampsjs-note-content>
-        ${this.canEdit
-          ? html`<span class="sr-only-focusable">
-              <md-text-button
-                id="btn-edit-note"
-                @click="${this._handleEditNote}"
-                >${this._('Edit description')}</md-text-button
-              >
-            </span>`
-          : ''}
       </div>
     `
     /* eslint-enable lit-a11y/click-events-have-key-events */
@@ -818,25 +561,19 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         <div class="links">
           ${this.links.map(
             link => html`
-              <a
-                class="link-chip"
-                href="/${link.objectType}/${link.grampsId}"
-                title="${link.label || link.grampsId}"
-              >
-                <span class="link-type">
-                  <grampsjs-icon
-                    path="${objectIconPath[link.objectType]}"
-                    color="currentColor"
-                    height="16"
-                    width="16"
-                  ></grampsjs-icon>
-                  ${this._(objectTypeSingular[link.objectType])}
-                </span>
-                ${link.label
-                  ? html`<span class="link-label">${link.label}</span>`
-                  : ''}
-                <span class="link-id">${link.grampsId}</span>
-              </a>
+              <div class="link">
+                <grampsjs-icon
+                  path="${objectIconPath[link.objectType]}"
+                  color="var(--grampsjs-body-font-color-50)"
+                  height="20"
+                  width="20"
+                  role="img"
+                  aria-label="${this._(objectTypeSingular[link.objectType])}"
+                ></grampsjs-icon>
+                <a href="/${link.objectType}/${link.grampsId}"
+                  >${link.label || link.grampsId}</a
+                >
+              </div>
             `
           )}
         </div>
@@ -854,15 +591,13 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       <section aria-labelledby="h-att">
         <div class="section-heading">
           <h3 id="h-att">${this._('Attachments')}</h3>
-          <span class="spacer"></span>
           ${this.canEdit
-            ? html`<md-text-button
-                id="btn-edit-gallery"
-                @click="${this._handleEditGallery}"
-                >${this._editingGallery
-                  ? this._('Done')
-                  : this._('Edit')}</md-text-button
-              >`
+            ? this._renderEditButton(
+                'btn-edit-gallery',
+                this._editingGallery ? mdiCheck : mdiPencil,
+                this._editingGallery ? this._('Done') : this._('Edit'),
+                this._handleEditGallery
+              )
             : ''}
         </div>
         ${hasMedia || this._editingGallery
@@ -879,43 +614,23 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     `
   }
 
-  _renderHistory() {
-    if (!this.history || this.history.length === 0) {
+  // like on the pages of other objects, which list them under the same
+  // conditions
+  _renderRevisions() {
+    if (!this.appState?.permissions?.canViewPrivate) {
       return ''
     }
-    const hidden = this._showAllHistory
-      ? 0
-      : Math.max(0, this.history.length - HISTORY_SHOWN)
-    const entries = this.history.slice(hidden)
     return html`
-      <section class="history" aria-labelledby="h-history">
+      <section aria-labelledby="h-revisions">
         <div class="section-heading">
-          <h3 id="h-history">${this._('History')}</h3>
+          <h3 id="h-revisions">${this._('Revisions')}</h3>
         </div>
-        ${hidden > 0
-          ? html`<md-text-button
-              id="btn-history-all"
-              @click="${() => {
-                this._showAllHistory = true
-              }}"
-              >${this._('Show %s earlier changes', hidden)}</md-text-button
-            >`
-          : ''}
-        ${entries.map(
-          entry => html`
-            <div class="history-entry">
-              <div class="body">
-                <span
-                  ><strong
-                    >${userDisplayName(entry.user) || this._('Unknown')}</strong
-                  >
-                  ${entry.text}</span
-                >
-                <span class="when">${this._formatTime(entry.timestamp)}</span>
-              </div>
-            </div>
-          `
-        )}
+        <grampsjs-object-revisions
+          .appState="${this.appState}"
+          objClass="Source"
+          handle="${this.source.handle}"
+          lastChange="${this.source.change ?? 0}"
+        ></grampsjs-object-revisions>
       </section>
     `
   }
@@ -923,7 +638,6 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
   _renderProperties() {
     const status = this._status
     const priority = priorityLabel(this._priority)
-    const created = this._createdTime
     return html`
       <aside aria-label="${this._('Properties')}">
         ${this._renderMenuRow({
@@ -931,18 +645,18 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
           label: this._('Status'),
           value: status
             ? html`${this._renderIcon(statusIcon(status, {solid: true}))}
-                <span class="text">${this._(status)}</span>`
+              ${this._(status)}`
             : '',
           items: this._statusItems,
           selected: status,
-          onSelect: value => this._setStatus(value),
+          onSelect: value => this._setAttribute('Status', value),
         })}
         ${this._renderMenuRow({
           key: 'priority',
           label: this._('Priority'),
           value: priority
             ? html`${this._renderIcon(PRIORITY_ICONS[priority])}
-                <span class="text">${this._(priority)}</span>`
+              ${this._(priority)}`
             : '',
           items: TASK_PRIORITIES.map(({label, value}) => ({
             value,
@@ -954,16 +668,12 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         })}
         ${this._renderRow(
           this._('Created'),
-          created
-            ? html`<span class="text">${this._formatDate(created)}</span>`
-            : ''
+          this.created ? this._formatDate(this.created) : ''
         )}
         ${this._renderRow(
           this._('Last changed'),
           this.source.change
-            ? html`<span
-                class="text"
-                title="${this._formatTime(this.source.change)}"
+            ? html`<span title="${this._formatTime(this.source.change)}"
                 >${prettyTimeDiffTimestamp(
                   this.source.change,
                   this._lang
@@ -971,11 +681,7 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
               >`
             : ''
         )}
-        ${this._renderRow(
-          this._('ID'),
-          html`<span class="text">${this.source.gramps_id}</span>`
-        )}
-        <div class="divider"></div>
+        ${this._renderRow(this._('Gramps ID'), this.source.gramps_id)}
         ${this._renderTags()}
       </aside>
     `
@@ -983,7 +689,8 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
 
   // A row with a menu for editors, else plain. Items are {value, label, icon}.
   _renderMenuRow({key, label, value, items, selected, onSelect}) {
-    const shown = value || html`<span class="none">${this._('None')}</span>`
+    const shown =
+      value || html`<span class="secondary">${this._('None')}</span>`
     if (!this.canEdit) {
       return this._renderRow(label, shown)
     }
@@ -1040,50 +747,24 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       <div class="prop-row">
         <span class="prop-label">${label}</span>
         <span class="prop-value"
-          >${value || html`<span class="none">–</span>`}</span
+          >${value || html`<span class="secondary">–</span>`}</span
         >
       </div>
     `
   }
 
   _renderTags() {
-    const tags = visibleTaskTags(this.source)
-    if (tags.length === 0 && !this.canEdit) {
+    if (visibleTaskTags(this.source).length === 0 && !this.canEdit) {
       return ''
     }
     return html`
-      <div class="tags" role="group" aria-label="${this._('Tags')}">
-        ${tags.map(
-          tag => html`
-            <span class="tag" style="--tag-color: ${tagColorToCss(tag.color)}"
-              >${tag.name}${this.canEdit
-                ? html`<button
-                    type="button"
-                    aria-label="${this._('Remove tag %s', tag.name)}"
-                    @click="${() => this._removeTag(tag.handle)}"
-                  >
-                    <grampsjs-icon
-                      path="${mdiClose}"
-                      color="currentColor"
-                      height="14"
-                      width="14"
-                    ></grampsjs-icon>
-                  </button>`
-                : ''}</span
-            >
-          `
-        )}
-        ${this.canEdit
-          ? html`<button
-              type="button"
-              class="tag-add"
-              id="btn-add-tag"
-              @click="${this._handleNewTag}"
-            >
-              + ${this._('Tag')}
-            </button>`
-          : ''}
-      </div>
+      <grampsjs-tags
+        .data="${this.source.extended?.tags ?? []}"
+        .hideTags="${['ToDo']}"
+        ?edit="${this.canEdit}"
+        .appState="${this.appState}"
+        @tag:new="${this._handleNewTag}"
+      ></grampsjs-tags>
     `
   }
 
@@ -1149,10 +830,6 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     return taskNeighbours(this.order ?? [], this.source?.handle)
   }
 
-  get _createdTime() {
-    return (this.history ?? []).find(entry => entry.created)?.timestamp ?? 0
-  }
-
   get _status() {
     return taskAttribute(this.source, 'Status')
   }
@@ -1201,31 +878,12 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     }
   }
 
-  async _handleMoreAction(action) {
-    if (action === 'copy') {
-      const url = `${window.location.origin}/task/${this.source.gramps_id}`
-      try {
-        await navigator.clipboard.writeText(url)
-        fireEvent(this, 'grampsjs:notification', {
-          message: this._('Link copied'),
-        })
-      } catch {
-        fireEvent(this, 'grampsjs:error', {message: this._('Copy failed')})
-      }
-    } else if (action === 'source') {
+  _handleMoreAction(action) {
+    if (action === 'source') {
       fireEvent(this, 'nav', {path: `source/${this.source.gramps_id}`})
-    } else if (action === 'private') {
-      fireEvent(this, 'edit:action', {
-        action: 'updateProp',
-        data: {private: !this.source.private},
-      })
     } else if (action === 'delete') {
       this._showDeleteDialog = true
     }
-  }
-
-  _setStatus(value) {
-    this._setAttribute('Status', value)
   }
 
   _setAttribute(type, value) {
@@ -1242,13 +900,6 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     }
   }
 
-  _removeTag(handle) {
-    fireEvent(this, 'edit:action', {
-      action: 'updateProp',
-      data: {tag_list: (this.source.tag_list ?? []).filter(h => h !== handle)},
-    })
-  }
-
   // Clicks on links, checkboxes, buttons and selected text don't edit
   _handleDescriptionClick(e) {
     if (!this.canEdit) {
@@ -1256,9 +907,7 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     }
     const interactive = e
       .composedPath()
-      .some(el =>
-        ['A', 'INPUT', 'BUTTON', 'LABEL', 'MD-TEXT-BUTTON'].includes(el.tagName)
-      )
+      .some(el => ['A', 'INPUT', 'BUTTON', 'LABEL'].includes(el.tagName))
     const selection = window.getSelection?.()
     if (interactive || (selection && !selection.isCollapsed)) {
       return

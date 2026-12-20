@@ -417,9 +417,9 @@ export class GrampsJs extends LitElement {
               <h4>${this._('Tasks')}</h4>
               <dl>
                 <dt><span>j</span></dt>
-                <dd>${this._('Next task')}</dd>
+                <dd>${this._('Next')}</dd>
                 <dt><span>k</span></dt>
-                <dd>${this._('Previous task')}</dd>
+                <dd>${this._('Previous')}</dd>
               </dl>
             </div>
           </section>
