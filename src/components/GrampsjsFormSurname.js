@@ -27,9 +27,6 @@ class GrampsjsFormSurname extends GrampsjsAppStateMixin(LitElement) {
       data: {type: Object},
       showMore: {type: Boolean},
       idx: {type: Number},
-      types: {type: Object},
-      typesLocale: {type: Object},
-      loadingTypes: {type: Boolean},
       origintype: {type: Boolean},
     }
   }
@@ -39,9 +36,6 @@ class GrampsjsFormSurname extends GrampsjsAppStateMixin(LitElement) {
     this.data = {_class: 'Name'}
     this.showMore = false
     this.idx = 0
-    this.types = {}
-    this.typesLocale = {}
-    this.loadingTypes = false
     this.origintype = false
   }
 
@@ -85,9 +79,6 @@ class GrampsjsFormSurname extends GrampsjsAppStateMixin(LitElement) {
                 typeName="name_origin_types"
                 defaultValue=""
                 value=${this.data?.origintype || ''}
-                .types="${this.types}"
-                .typesLocale="${this.typesLocale}"
-                ?loadingTypes=${this.loadingTypes}
                 @formdata:changed="${this._handleFormData}"
               >
               </grampsjs-form-select-type>

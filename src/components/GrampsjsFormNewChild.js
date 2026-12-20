@@ -31,11 +31,8 @@ export class GrampsjsFormNewChild extends GrampsjsNewObjectTagsMixin(
         id="child-frel"
         heading="${this._('Relationship to _Father:').replace(':', '')}"
         .appState="${this.appState}"
-        ?loadingTypes=${this.loadingTypes}
         typeName="child_reference_types"
         defaultValue="Birth"
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
       >
       </grampsjs-form-select-type>
       <grampsjs-form-select-type
@@ -43,11 +40,8 @@ export class GrampsjsFormNewChild extends GrampsjsNewObjectTagsMixin(
         id="child-mrel"
         heading="${this._('Relationship to _Mother:').replace(':', '')}"
         .appState="${this.appState}"
-        ?loadingTypes=${this.loadingTypes}
         typeName="child_reference_types"
         defaultValue="Birth"
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
       >
       </grampsjs-form-select-type>
     `

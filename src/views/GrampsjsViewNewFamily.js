@@ -57,9 +57,6 @@ export class GrampsjsViewNewFamily extends GrampsjsViewNewObject {
       <grampsjs-form-person-slot
         id="father-slot"
         .appState="${this.appState}"
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
-        ?loadingTypes="${this.loadingTypes}"
       ></grampsjs-form-person-slot>
 
       <h3 class="label">${this._('Mother')}</h3>
@@ -67,9 +64,6 @@ export class GrampsjsViewNewFamily extends GrampsjsViewNewObject {
       <grampsjs-form-person-slot
         id="mother-slot"
         .appState="${this.appState}"
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
-        ?loadingTypes="${this.loadingTypes}"
       ></grampsjs-form-person-slot>
 
       <h3 class="label">${this._('Children')}</h3>
@@ -92,9 +86,6 @@ export class GrampsjsViewNewFamily extends GrampsjsViewNewObject {
               id="child-slot-${key}"
               showRelTypes
               .appState="${this.appState}"
-              .types="${this.types}"
-              .typesLocale="${this.typesLocale}"
-              ?loadingTypes="${this.loadingTypes}"
             ></grampsjs-form-person-slot>
           </div>
         `
@@ -115,11 +106,8 @@ export class GrampsjsViewNewFamily extends GrampsjsViewNewObject {
         noheading
         id="family-rel-type"
         .appState="${this.appState}"
-        ?loadingTypes="${this.loadingTypes}"
         typeName="family_relation_types"
         defaultValue="Unknown"
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
       >
       </grampsjs-form-select-type>
 

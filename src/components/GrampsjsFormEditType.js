@@ -29,10 +29,7 @@ class GrampsjsFormEditType extends GrampsjsObjectForm {
         required
         id="${this.formId}"
         .appState="${this.appState}"
-        ?loadingTypes="${this.loadingTypes}"
         typeName="${this.typeName}"
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
         value="${this.data?.type || ''}"
         label="${this._('Type')}"
       >

@@ -35,9 +35,6 @@ export class GrampsjsViewNewObject extends GrampsjsNewObjectTagsMixin(
   static get properties() {
     return {
       data: {type: Object},
-      types: {type: Object},
-      typesLocale: {type: Object},
-      loadingTypes: {type: Boolean},
       postUrl: {type: String},
       itemPath: {type: String},
       objClass: {type: String},
@@ -48,20 +45,10 @@ export class GrampsjsViewNewObject extends GrampsjsNewObjectTagsMixin(
   constructor() {
     super()
     this.data = {}
-    this.types = {}
-    this.typesLocale = {}
-    this.loadingTypes = false
     this.postUrl = ''
     this.itemPath = ''
     this.objClass = ''
     this.isFormValid = false
-  }
-
-  update(changed) {
-    super.update(changed)
-    if (changed.has('active')) {
-      this._updateData()
-    }
   }
 
   // eslint-disable-next-line class-methods-use-this
@@ -176,49 +163,6 @@ export class GrampsjsViewNewObject extends GrampsjsNewObjectTagsMixin(
         .appState="${this.appState}"
       ></grampsjs-form-select-object-list>
     `
-  }
-
-  _updateData() {
-    this.loading = true
-    this.loadingTypes = true
-    this.appState
-      .apiGet('/api/types/')
-      .then(data => {
-        this.loading = false
-        if ('data' in data) {
-          this.types = data.data || {}
-          this.error = false
-        } else if ('error' in data) {
-          this.error = true
-          this._errorMessage = data.error
-        }
-      })
-      .then(() => {
-        this.loading = true
-        this.appState.apiGet('/api/types/?locale=1').then(data => {
-          this.loading = false
-          this.loadingTypes = false
-          if ('data' in data) {
-            this.typesLocale = data.data || {}
-            this.error = false
-          } else if ('error' in data) {
-            this.error = true
-            this._errorMessage = data.error
-          }
-        })
-      })
-  }
-
-  translateTypeName(isCustom, typeKey, string) {
-    const types =
-      (this.types[isCustom ? 'custom' : 'default'] || {})[typeKey] || []
-    const ind = types.indexOf(string)
-    if (ind < 0) return string
-    try {
-      return this.typesLocale[isCustom ? 'custom' : 'default'][typeKey][ind]
-    } catch {
-      return string
-    }
   }
 
   connectedCallback() {

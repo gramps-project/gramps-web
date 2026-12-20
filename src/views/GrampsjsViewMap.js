@@ -24,7 +24,6 @@ import '../components/GrampsjsPersonBox.js'
 import '../components/GrampsjsMapTileLayer.js'
 import '../components/GrampsjsMapVectorLayer.js'
 import {
-  apiVersionAtLeast,
   fireEvent,
   getGregorianYears,
   personAndFamilyEventHandles,
@@ -45,7 +44,13 @@ import {
   findPlaceAt,
 } from '../wikidata.ts'
 import {WikidataBuildingsController} from '../wikidataBuildingsController.ts'
-import {countEventTypes, filterPlaces, yearRange} from '../mapFilters.js'
+import {
+  countEventTypes,
+  countPlaceEvents,
+  filterPlaces,
+  yearRange,
+} from '../mapFilters.js'
+import {heatmapScale, placesDisplayMode} from '../mapHeatmap.js'
 import {personEventsUrl} from '../personEventFilters.js'
 import {PlaceVectorsController} from '../placeVectorsController.ts'
 
@@ -110,6 +115,9 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       _minYear: {type: Number},
       _hiddenOverlaysHandles: {type: Array},
       _overlayOpacity: {type: Object},
+      _placesMode: {type: String},
+      _heatmapRadius: {type: Number},
+      _heatmapIntensity: {type: Number},
       _zoom: {type: Number},
     }
   }
@@ -120,6 +128,9 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._dataEvents = []
     this._eventsByPlace = new Map()
     this._filteredPlaces = []
+    // The number of matching events at each filtered place: the weight of
+    // the place in the heat map.
+    this._placeWeights = new Map()
     this._dataLayers = []
     const layerSettings = getMapLayerSettings()
     // The Wikidata building layer is off until the user switches it on.
@@ -128,6 +139,11 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     ]
     this._mapStyle = layerSettings?.style ?? 'base'
     this._overlayOpacity = layerSettings?.overlayOpacity ?? {}
+    // Without valid stored settings, the places show as points and the heat
+    // map has the default radius and intensity.
+    this._placesMode = placesDisplayMode(layerSettings?.placesMode)
+    this._heatmapRadius = heatmapScale(layerSettings?.heatmapRadius)
+    this._heatmapIntensity = heatmapScale(layerSettings?.heatmapIntensity)
     this._selected = ''
     this._valueSearch = ''
     this._searchFilter = DEFAULT_SEARCH_FILTER
@@ -302,6 +318,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         name,
         lat,
         long,
+        // A selected place outside the filter adds no heat.
+        weight: this._placeWeights.get(handle) ?? 0,
       }))
   }
 
@@ -321,8 +339,12 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         year="${this._year}"
         mapid="map-mapview"
         mapStyle="${this._mapStyle}"
+        placesMode="${this._placesMode}"
+        .heatmapSettings="${this._heatmapSettings}"
         .overlays="${this._getOverlaysForLayerSwitcher()}"
         @map:layerchange="${this._handleLayerChange}"
+        @map:places-mode="${this._handlePlacesModeChange}"
+        @map:heatmap-settings="${this._handleHeatmapSettings}"
         @map:load="${this._handleMapLoad}"
         @map:moveend="${this._handleMoveEnd}"
         @map:overlay-toggle="${this._handleOverlayToggle}"
@@ -342,6 +364,9 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         <grampsjs-map-places-layer
           .places="${this._placesForMap}"
           .highlightedHandles="${this._highlightedHandles}"
+          mode="${this._placesMode}"
+          .radiusScale="${this._heatmapRadius}"
+          .intensityScale="${this._heatmapIntensity}"
         ></grampsjs-map-places-layer
       ></grampsjs-map>
       ${this._wikidataVisible && this._zoom < WIKIDATA_MIN_ZOOM
@@ -444,11 +469,37 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     this._saveLayerSettings()
   }
 
+  _handlePlacesModeChange(e) {
+    this._placesMode = placesDisplayMode(e.detail.mode)
+    this._saveLayerSettings()
+  }
+
+  // The settings of the heat map for the layer switcher.
+  get _heatmapSettings() {
+    return {
+      radius: this._heatmapRadius,
+      intensity: this._heatmapIntensity,
+    }
+  }
+
+  // The radius and intensity change while a slider is dragged and are saved
+  // once it is released.
+  _handleHeatmapSettings({detail: {radius, intensity, final = true}}) {
+    if (radius !== undefined) this._heatmapRadius = heatmapScale(radius)
+    if (intensity !== undefined) {
+      this._heatmapIntensity = heatmapScale(intensity)
+    }
+    if (final) this._saveLayerSettings()
+  }
+
   _saveLayerSettings() {
     saveMapLayerSettings({
       style: this._mapStyle,
       hiddenOverlays: this._hiddenOverlaysHandles,
       overlayOpacity: this._overlayOpacity,
+      placesMode: this._placesMode,
+      heatmapRadius: this._heatmapRadius,
+      heatmapIntensity: this._heatmapIntensity,
     })
   }
 
@@ -1007,6 +1058,11 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
           : null,
       }
     )
+    this._placeWeights = countPlaceEvents(
+      places,
+      this._eventsByPlace,
+      eventHandlesByPlace
+    )
     this._filteredPlaces = places
     this._eventHandlesByPlace = eventHandlesByPlace
     this._personRouteEvents =
@@ -1095,21 +1151,14 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   // Places with the shape {handle, profile: {name, lat, long}}
   async _getPlaces() {
-    if (apiVersionAtLeast(this.appState.dbInfo, 3, 23)) {
-      const data = await this.appState.apiGet('/api/places/coordinates/')
-      if (!('data' in data)) return data
-      return {
-        data: data.data.map(({handle, name, lat, long}) => ({
-          handle,
-          profile: {name, lat, long},
-        })),
-      }
+    const data = await this.appState.apiGet('/api/places/coordinates/')
+    if (!('data' in data)) return data
+    return {
+      data: data.data.map(({handle, name, lat, long}) => ({
+        handle,
+        profile: {name, lat, long},
+      })),
     }
-    return this.appState.apiGet(
-      `/api/places/?locale=${
-        this.appState.i18n.lang || 'en'
-      }&profile=self&place_hierarchy=0&keys=handle,profile`
-    )
   }
 
   async _fetchPlaces() {

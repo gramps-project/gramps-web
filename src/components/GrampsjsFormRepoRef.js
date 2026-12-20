@@ -58,10 +58,7 @@ class GrampsjsFormRepoRef extends GrampsjsObjectForm {
         heading="${this._('Type')}"
         .appState="${this.appState}"
         typeName="source_media_types"
-        ?loadingTypes=${this.loadingTypes}
         defaultValue="Book"
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
         .value="${this.data.media_type}"
       >
       </grampsjs-form-select-type>

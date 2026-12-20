@@ -14,6 +14,17 @@ import {
 
 const _forbiddenOptions = ['css', 'of', 'style']
 
+// Options that include media files, by report ID, together with the options
+// that only matter when images are included. The backend always turns images
+// off, since media paths can point outside the media folder.
+const _forbiddenReportOptions = {
+  indiv_complete: ['images'],
+  det_ancestor_report: ['incphotos'],
+  det_descendant_report: ['incphotos'],
+  rel_graph: ['includeImages', 'imageOnTheSide'],
+  familylines_graph: ['incimages', 'imageonside', 'imagesize'],
+}
+
 export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
     return [
@@ -36,6 +47,13 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
 
         .boolean .label {
           padding-top: 0;
+        }
+
+        .label .help {
+          display: block;
+          font-size: 14px;
+          line-height: 20px;
+          color: var(--grampsjs-body-font-color-60);
         }
 
         .boolean md-switch {
@@ -79,16 +97,23 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
 
   static get properties() {
     return {
+      reportId: {type: String},
       optionsDict: {type: Array},
       optionsHelp: {type: Array},
+      optionsLabels: {type: Object},
+      // translations of the option labels, help texts and choices, by original
+      strings: {type: Object},
       _options: {type: Object},
     }
   }
 
   constructor() {
     super()
+    this.reportId = ''
     this.optionsDict = []
     this.optionsHelp = []
+    this.optionsLabels = {}
+    this.strings = {}
     this._options = {}
   }
 
@@ -108,14 +133,27 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     }
   }
 
+  update(changed) {
+    super.update(changed)
+    if (changed.has('strings')) {
+      // As for new app strings (see GrampsjsAppStateMixin), the selects have
+      // to read the text of their selected option again.
+      this.renderRoot
+        .querySelectorAll('md-filled-select')
+        .forEach(select => select.updateValueAndDisplayText?.())
+    }
+  }
+
   render() {
     return html` ${this._optionKeys().map(key => this._renderOption(key))} `
   }
 
   _optionKeys() {
-    return Object.keys(this.optionsDict).filter(
-      key => !_forbiddenOptions.includes(key)
-    )
+    const forbidden = [
+      ..._forbiddenOptions,
+      ...(_forbiddenReportOptions[this.reportId] ?? []),
+    ]
+    return Object.keys(this.optionsDict).filter(key => !forbidden.includes(key))
   }
 
   _optionType(key) {
@@ -174,9 +212,25 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     return values.includes(base) ? base : ''
   }
 
+  // The option's own label, as Gramps shows it next to the input, with the
+  // help text below it. Without a label (older backends), the help text is
+  // the label.
   _label(key) {
+    const label = this.optionsLabels?.[key]
     const description = this.optionsHelp[key]?.[1]
-    return description ? this._(description) : key
+    if (!label) {
+      return description ? this._t(description) : key
+    }
+    const help =
+      description && description !== label ? this._t(description) : ''
+    return html`${this._t(label).replace(/\s*\n\s*/g, ' ')}${help
+      ? html`<span class="help">${help}</span>`
+      : ''}`
+  }
+
+  // A text of the report in the user's language
+  _t(text) {
+    return this.strings?.[text] ?? this._(text)
   }
 
   _renderOption(key) {
@@ -246,7 +300,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
   _renderSelectItem(key, value) {
     const itemValue = reportSelectItemValue(key)
     const selected = itemValue === value
-    const label = reportSelectItemLabel(key, item => this._(item))
+    const label = reportSelectItemLabel(key, item => this._t(item))
     return html`
       <md-select-option value="${itemValue}" ?selected=${selected}>
         <div slot="headline">${label}</div>

@@ -79,11 +79,8 @@ class GrampsjsFormNewPartnerFamily extends GrampsjsObjectForm {
         id="family-rel-type"
         heading="${this._('Relationship type:').replace(':', '')}"
         .appState="${this.appState}"
-        ?loadingTypes=${this.loadingTypes}
         typeName="family_relation_types"
         defaultValue="Unknown"
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
       ></grampsjs-form-select-type>
     `
   }

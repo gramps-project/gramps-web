@@ -85,11 +85,8 @@ export const GrampsjsNewSourceMixin = superClass =>
             id="reporef-media-type"
             heading=" "
             .appState="${this.appState}"
-            ?loadingTypes="${this.loadingTypes}"
             typeName="source_media_types"
             defaultValue="Unknown"
-            .types="${this.types}"
-            .typesLocale="${this.typesLocale}"
           >
           </grampsjs-form-select-type>
         </div>

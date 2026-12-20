@@ -59,11 +59,8 @@ export const GrampsjsNewPlaceMixin = superClass =>
           noheading
           id="select-place-type"
           .appState="${this.appState}"
-          ?loadingTypes="${this.loadingTypes}"
           defaultValue="${this._initialData.place_type ?? 'Unknown'}"
           typeName="place_types"
-          .types="${this.types}"
-          .typesLocale="${this.typesLocale}"
         >
         </grampsjs-form-select-type>
 

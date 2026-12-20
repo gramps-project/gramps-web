@@ -30,15 +30,12 @@ class GrampsjsFormEditAttribute extends GrampsjsObjectForm {
       <grampsjs-form-select-type
         noheading
         required
-        ?loadingTypes=${this.loadingTypes}
         typeName="${this.#typeNameDefault}"
         typeNameCustom="${this.#typeNameCustom}"
         id="${this.source ? 'srcattrtype' : 'attrtype'}"
         label="${this._('Type')}"
         value=${this.data?.type ?? ''}
         .appState="${this.appState}"
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
       >
       </grampsjs-form-select-type>
       <grampsjs-form-string

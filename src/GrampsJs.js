@@ -35,7 +35,7 @@ import {DATE_FORMATS_ENDPOINT_MIN_VERSION} from './date.js'
 
 import {appStateUpdatePermissions, getInitialAppState} from './appState.js'
 import {HistoryPoller, historyNotifications} from './historyPoller.js'
-import {linkedPersonGrampsId, supportsPersonLink} from './userPersonLink.js'
+import {fetchLinkedPerson, supportsPersonLink} from './userPersonLink.js'
 import {
   LOADING_STATE_INITIAL,
   LOADING_STATE_UNAUTHORIZED,
@@ -49,6 +49,7 @@ import {
   OBJECT_PAGES,
   PAGE_TITLES,
   pageTitleDetail,
+  parsePath,
 } from './routing.js'
 import './components/GrampsjsAppBar.js'
 import './components/GrampsjsDnaTabBar.js'
@@ -83,7 +84,7 @@ import {
 } from './plugins/loader.js'
 import {CONSENT_STORAGE_KEY, getConsent} from './plugins/install.js'
 
-const MINIMUM_API_VERSION = '3.17.0'
+const MINIMUM_API_VERSION = '3.24.0'
 
 export class GrampsJs extends LitElement {
   static get properties() {
@@ -120,6 +121,8 @@ export class GrampsJs extends LitElement {
     this._homePersonLoadedId = null
     // the tree for which the home person was looked up from the user's link
     this._linkedHomePersonTree = null
+    // counts the lookups of the linked person; only the latest one applies
+    this._linkedPersonGeneration = 0
     this._historyPoller = new HistoryPoller(
       (endpoint, options) => this.appState.apiGet(endpoint, options),
       () => this.appState.auth.claims.sub
@@ -548,13 +551,15 @@ export class GrampsJs extends LitElement {
     }
     if (this.appState.path.page === 'login' && this._metadataConfirmed) {
       window.history.pushState({}, '', '')
-      this._updateAppState({path: {page: 'home', pageId: '', pageId2: ''}})
+      this._updateAppState({
+        path: {page: 'home', pageId: '', pageId2: '', pageId3: ''},
+      })
     }
     if (this.appState.path.page === 'settings' && !this.appState.path.pageId) {
       // needed for backwards compatibility
       window.history.pushState({}, '', 'settings/user')
       this._updateAppState({
-        path: {page: 'settings', pageId: 'user', pageId2: ''},
+        path: {page: 'settings', pageId: 'user', pageId2: '', pageId3: ''},
       })
     }
     const drawerMode = this._drawerMode
@@ -786,11 +791,6 @@ export class GrampsJs extends LitElement {
         this._updateAppState({dbInfo: data.data})
         this._checkSearch()
         this._checkApiVersion()
-        if (this.appState.dbInfo?.locale?.language !== undefined) {
-          this.appState.updateSettings({
-            serverLang: this.appState.dbInfo.locale.language,
-          })
-        }
         if (!this._checkDbSchema()) {
           this.setPermissions()
           return
@@ -820,7 +820,7 @@ export class GrampsJs extends LitElement {
           this._setReady()
         }
         this._loadHomePersonInfo()
-        this._setHomePersonFromLink()
+        this._loadLinkedPerson()
       }
     })
   }
@@ -926,22 +926,34 @@ export class GrampsJs extends LitElement {
       })
   }
 
-  // Without a home person on this device, the person the user is linked to
-  // becomes the home person. Looked up once per tree and session.
-  async _setHomePersonFromLink() {
+  // The person the signed-in user is linked to, whose picture the account
+  // button shows. Looked up again with the metadata after every edit, which
+  // includes changing the link, so a new link or picture shows at once.
+  async _loadLinkedPerson() {
+    this._linkedPersonGeneration += 1
+    const generation = this._linkedPersonGeneration
     const tree = getTreeId()
-    if (
-      getSettings().homePerson ||
-      this._linkedHomePersonTree === tree ||
-      !supportsPersonLink(this.appState.dbInfo)
-    ) {
+    const person = supportsPersonLink(this.appState.dbInfo)
+      ? await fetchLinkedPerson(this.appState)
+      : null
+    // a later lookup or a logout came meanwhile
+    if (generation !== this._linkedPersonGeneration) {
+      return
+    }
+    this._setHomePersonFromLink(person, tree)
+    this._updateAppState({linkedPerson: person})
+  }
+
+  // Without a home person on this device, the person the user is linked to
+  // becomes the home person, once per tree and session.
+  _setHomePersonFromLink(person, tree) {
+    if (getSettings().homePerson || this._linkedHomePersonTree === tree) {
       return
     }
     this._linkedHomePersonTree = tree
-    const grampsId = await linkedPersonGrampsId(this.appState)
-    // the home person may have been set, or the tree changed, meanwhile
-    if (grampsId && getTreeId() === tree && !getSettings().homePerson) {
-      this.appState.updateSettings({homePerson: grampsId}, true)
+    // the tree may have changed meanwhile
+    if (person?.gramps_id && getTreeId() === tree) {
+      this.appState.updateSettings({homePerson: person.gramps_id}, true)
     }
   }
 
@@ -1026,12 +1038,11 @@ export class GrampsJs extends LitElement {
     }
 
     if (path === '/') {
-      this._updateAppState({path: {page: 'home', pageId: '', pageId2: ''}})
-    } else {
-      const [page, pageId, pageId2] = path.slice(1).split('/')
       this._updateAppState({
-        path: {page, pageId: pageId ?? '', pageId2: pageId2 ?? ''},
+        path: {page: 'home', pageId: '', pageId2: '', pageId3: ''},
       })
+    } else {
+      this._updateAppState({path: parsePath(path.slice(1))})
     }
 
     this._closeDrawer()
@@ -1086,14 +1097,13 @@ export class GrampsJs extends LitElement {
   // `replace`, replaces the current one
   _handleNav(e) {
     const {path, replace = false} = e.detail
-    const page = path.split('/')[0]
-    const pageId = path.split('/')[1]
-    const pageId2 = path.split('/')[2]
+    const [page, pageId, pageId2, pageId3 = ''] = path.split('/')
     const appPath = this.appState.path
     if (
       page !== appPath.page ||
       pageId !== appPath.pageId ||
-      pageId2 !== appPath.pageId2
+      pageId2 !== appPath.pageId2 ||
+      pageId3 !== (appPath.pageId3 ?? '')
     ) {
       const href = `/${path}`
       this._loadPage(href)
@@ -1270,6 +1280,8 @@ export class GrampsJs extends LitElement {
 
   _handleLogout(e) {
     this._historyPoller.stop()
+    this._linkedPersonGeneration += 1
+    this._updateAppState({linkedPerson: null})
     this._metadataConfirmed = false
     // On an OIDC logout the browser is about to leave for the identity
     // provider; showing the login view here would re-enter the OIDC flow

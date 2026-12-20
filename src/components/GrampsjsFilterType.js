@@ -24,9 +24,6 @@ export class GrampsjsFilterType extends GrampsjsAppStateMixin(LitElement) {
     return {
       section: {type: Object},
       rules: {type: Array},
-      types: {type: Object},
-      loadingTypes: {type: Boolean},
-      typesLocale: {type: Object},
     }
   }
 
@@ -34,9 +31,6 @@ export class GrampsjsFilterType extends GrampsjsAppStateMixin(LitElement) {
     super()
     this.section = {}
     this.rules = []
-    this.types = {}
-    this.typesLocale = {}
-    this.loadingTypes = false
   }
 
   render() {
@@ -50,41 +44,10 @@ export class GrampsjsFilterType extends GrampsjsAppStateMixin(LitElement) {
         typeName="${this.section.typeName}"
         defaultValue=""
         .value="${this.rules[0]?.values?.[this.section.index] ?? ''}"
-        ?loadingTypes=${this.loadingTypes}
-        .types="${this.types}"
-        .typesLocale="${this.typesLocale}"
         @formdata:changed="${this._handleChange}"
       >
       </grampsjs-form-select-type>
     `
-  }
-
-  updateTypeData() {
-    this.loadingTypes = true
-    this.appState
-      .apiGet('/api/types/')
-      .then(data => {
-        if ('data' in data) {
-          this.types = data.data || {}
-        } else if ('error' in data) {
-          fireEvent(this, 'grampsjs:error', {message: data.error})
-        }
-      })
-      .then(() => {
-        this.appState.apiGet('/api/types/?locale=1').then(data => {
-          this.loadingTypes = false
-          if ('data' in data) {
-            this.typesLocale = data.data || {}
-            this.error = false
-          } else if ('error' in data) {
-            fireEvent(this, 'grampsjs:error', {message: data.error})
-          }
-        })
-      })
-  }
-
-  firstUpdated() {
-    this.updateTypeData()
   }
 
   _handleChange(event) {
