@@ -31,22 +31,20 @@ describe('toDate', () => {
 })
 
 describe('getDateFormat', () => {
-  it('uses the German default only when it is available for that locale', () => {
+  it('keeps ISO as the default for every language', () => {
     const germanOptions = [...DATE_FORMAT_OPTIONS, {format: 6, label: 'German'}]
-    expect(getDateFormat({lang: 'de'}, germanOptions)).to.equal(6)
-    expect(getDateFormat({lang: 'de_AT'}, germanOptions)).to.equal(6)
-    expect(getDateFormat({lang: 'de'}, DATE_FORMAT_OPTIONS)).to.equal(null)
+    expect(getDateFormat({lang: 'de'}, germanOptions)).to.equal(0)
+    expect(getDateFormat({lang: 'de_AT'}, germanOptions)).to.equal(0)
+    expect(getDateFormat({}, DATE_FORMAT_OPTIONS)).to.equal(0)
   })
 
-  it('respects a saved format or server-default choice', () => {
+  it('respects a saved supported format and falls back to ISO otherwise', () => {
     const options = [
       ...DATE_FORMAT_OPTIONS,
       {format: 2, label: 'locale format'},
     ]
     expect(getDateFormat({lang: 'de', dateFormat: 2}, options)).to.equal(2)
-    expect(getDateFormat({lang: 'de', dateFormat: null}, options)).to.equal(
-      null
-    )
+    expect(getDateFormat({lang: 'de', dateFormat: null}, options)).to.equal(0)
   })
 
   it('ignores a saved format not supported by the effective locale', () => {
@@ -55,10 +53,10 @@ describe('getDateFormat', () => {
       {format: 3, label: 'locale format'},
     ]
     expect(getDateFormat({lang: 'sv', dateFormat: 4}, swedishOptions)).to.equal(
-      null
+      0
     )
     expect(getDateFormat({lang: 'de', dateFormat: 6}, swedishOptions)).to.equal(
-      null
+      0
     )
   })
 })
@@ -97,43 +95,26 @@ describe('getDateYear', () => {
 })
 
 describe('withDateFormat', () => {
-  it('adds the German format to endpoints with localized date profiles', () => {
-    const format = getDateFormat({lang: 'de'}, [
+  it('adds the selected format only when the request already has a locale', () => {
+    const format = getDateFormat({dateFormat: 6}, [
       ...DATE_FORMAT_OPTIONS,
       {format: 6, label: 'German format'},
     ])
-    expect(withDateFormat('/api/people/?profile=all', format, 'de')).to.equal(
-      '/api/people/?profile=all&locale=de&date_format=6'
+    expect(
+      withDateFormat('/api/people/?locale=de&profile=all', format)
+    ).to.equal('/api/people/?locale=de&profile=all&date_format=6')
+    expect(withDateFormat('/api/new-date-endpoint?locale=en', 0)).to.equal(
+      '/api/new-date-endpoint?locale=en&date_format=0'
+    )
+    expect(withDateFormat('/api/notes/handle?profile=self', 0)).to.equal(
+      '/api/notes/handle?profile=self'
     )
   })
 
-  it('adds the format to timeline and search endpoints', () => {
-    expect(withDateFormat('/api/people/handle/timeline?locale=de', 6)).to.equal(
-      '/api/people/handle/timeline?locale=de&date_format=6'
+  it('does not overwrite an existing format or add invalid formats', () => {
+    expect(withDateFormat('/api/people/?locale=de&date_format=4', 6)).to.equal(
+      '/api/people/?locale=de&date_format=4'
     )
-    expect(withDateFormat('/api/search/?query=smith', 6)).to.equal(
-      '/api/search/?query=smith&date_format=6'
-    )
-  })
-
-  it('does not alter endpoints that do not support date formatting', () => {
-    expect(withDateFormat('/api/people/handle/dna/matches', 6)).to.equal(
-      '/api/people/handle/dna/matches'
-    )
-    expect(withDateFormat('/api/places/coordinates/', 6)).to.equal(
-      '/api/places/coordinates/'
-    )
-    expect(withDateFormat('/api/metadata/', 6)).to.equal('/api/metadata/')
-  })
-
-  it('leaves invalid or unset formats unchanged', () => {
-    expect(withDateFormat('/api/people/', null)).to.equal('/api/people/')
     expect(withDateFormat('/api/people/', -1)).to.equal('/api/people/')
-  })
-
-  it('uses the selected locale when the endpoint does not include one', () => {
-    expect(withDateFormat('/api/people/?profile=all', null, 'de')).to.equal(
-      '/api/people/?profile=all&locale=de'
-    )
   })
 })

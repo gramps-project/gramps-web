@@ -21,10 +21,23 @@ import './GrampsjsImg.js'
 import './GrampsjsEditGender.js'
 import {hasConnectionRule} from './GrampsjsPersonRelationship.js'
 import './GrampsjsFormExternalSearch.js'
-import {fireEvent, objectIconPath, menuSelectionHandler} from '../util.js'
+import {
+  fireEvent,
+  getGregorianYears,
+  objectIconPath,
+  menuSelectionHandler,
+} from '../util.js'
 import {getDateYear} from '../date.js'
 import {personProfileName} from '../personName.js'
 import {treeViewPath} from '../treeDefaults.js'
+
+function getExternalSearchYear(profileDate, eventDate) {
+  if (eventDate) {
+    const year = getGregorianYears(eventDate)[0]
+    return Number.isInteger(year) && year ? `${year}` : ''
+  }
+  return getDateYear(profileDate)
+}
 
 export class GrampsjsPerson extends GrampsjsObject {
   static get styles() {
@@ -379,6 +392,9 @@ export class GrampsjsPerson extends GrampsjsObject {
   }
 
   _handleExternalSearchClick() {
+    const events = this.data?.extended?.events
+    const birthEventDate = events?.[this.data?.birth_ref_index]?.date
+    const deathEventDate = events?.[this.data?.death_ref_index]?.date
     const data = {
       name_given: this.data?.profile?.name_given,
       name_surname: this.data?.profile?.name_surname,
@@ -389,8 +405,14 @@ export class GrampsjsPerson extends GrampsjsObject {
         this.data?.profile?.death?.place_name ||
         this.data?.profile?.death?.place ||
         '',
-      birth_year: getDateYear(this.data?.profile?.birth),
-      death_year: getDateYear(this.data?.profile?.death),
+      birth_year: getExternalSearchYear(
+        this.data?.profile?.birth,
+        birthEventDate
+      ),
+      death_year: getExternalSearchYear(
+        this.data?.profile?.death,
+        deathEventDate
+      ),
     }
     this.dialogContent = html`
       <div>

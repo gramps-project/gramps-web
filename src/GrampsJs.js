@@ -787,7 +787,6 @@ export class GrampsJs extends LitElement {
         return
       }
       if ('data' in data) {
-        this.appState.setApiVersion(data.data.gramps_webapi?.version)
         this._updateAppState({dbInfo: data.data})
         this._checkSearch()
         this._checkApiVersion()
@@ -801,17 +800,20 @@ export class GrampsJs extends LitElement {
           return
         }
         const locale = this.appState.settings.lang || 'en'
+        const savedDateFormat = this.appState.settings.dateFormat
         if (
           apiVersionAtLeast(
             this.appState.dbInfo,
             ...DATE_FORMATS_ENDPOINT_MIN_VERSION
           ) &&
+          Number.isInteger(savedDateFormat) &&
+          savedDateFormat > 0 &&
           !this.appState.hasDateFormatOptions(locale)
         ) {
           const dateFormats = await this.appState.loadDateFormatOptions(locale)
           if ('error' in dateFormats) {
             this._showError(dateFormats.error)
-          } else {
+          } else if (!setReady) {
             // pages may have fetched their data before the formats were known
             fireEvent(window, 'date-format:changed')
           }

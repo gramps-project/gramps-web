@@ -2,7 +2,6 @@
 Date utility functions
 */
 
-export const DATE_FORMAT_API_MIN_VERSION = [3, 26, 0]
 export const DATE_FORMATS_ENDPOINT_MIN_VERSION = [3, 27, 0]
 
 export const DATE_FORMAT_OPTIONS = [{format: 0, label: 'YYYY-MM-DD (ISO)'}]
@@ -25,13 +24,9 @@ export function toDate(dateVal) {
 }
 
 export function getDateFormat(settings = {}, options = DATE_FORMAT_OPTIONS) {
-  if ('dateFormat' in settings) {
-    return supportsDateFormat(settings.dateFormat, options)
-      ? settings.dateFormat
-      : null
-  }
-  const defaultFormat = /^de(?:[_-]|$)/.test(settings.lang || '') ? 6 : null
-  return supportsDateFormat(defaultFormat, options) ? defaultFormat : null
+  return supportsDateFormat(settings.dateFormat, options)
+    ? settings.dateFormat
+    : 0
 }
 
 export function getDateYear(date) {
@@ -49,39 +44,14 @@ export function getDateYear(date) {
   return match?.[1] || ''
 }
 
-export function withDateFormat(endpoint, dateFormat, lang) {
-  const [path] = endpoint.split('?')
-  const objectEndpoint =
-    path !== '/api/places/coordinates/' &&
-    /^\/api\/(?:people|families|events|places|sources|citations|repositories|notes|media)\/?(?:[^/?]+)?\/?$/.test(
-      path
-    )
-  const dateEndpoint =
-    objectEndpoint ||
-    path === '/api/search/' ||
-    /^\/api\/people\/(?:[^/]+\/)?timeline$/.test(path) ||
-    /^\/api\/families\/[^/]+\/timeline$/.test(path) ||
-    /^\/api\/people\/[^/]+\/alive\/dates$/.test(path)
-
-  if (!dateEndpoint) {
-    return endpoint
-  }
-
-  const additions = []
-  if (lang && !/[?&]locale=/.test(endpoint)) {
-    additions.push(`locale=${encodeURIComponent(lang)}`)
-  }
+export function withDateFormat(endpoint, dateFormat) {
   if (
-    Number.isInteger(dateFormat) &&
-    dateFormat >= 0 &&
-    !/[?&]date_format=/.test(endpoint)
+    !/[?&]locale=/.test(endpoint) ||
+    !Number.isInteger(dateFormat) ||
+    dateFormat < 0 ||
+    /[?&]date_format=/.test(endpoint)
   ) {
-    additions.push(`date_format=${dateFormat}`)
-  }
-  if (!additions.length) {
     return endpoint
   }
-  return `${endpoint}${endpoint.includes('?') ? '&' : '?'}${additions.join(
-    '&'
-  )}`
+  return `${endpoint}&date_format=${dateFormat}`
 }

@@ -10,13 +10,8 @@ import {
   updateTaskStatus,
 } from './api.js'
 import {getCurrentTheme} from './theme.js'
-import {apiVersionAtLeast, fireEvent, makeHandle} from './util.js'
-import {
-  DATE_FORMAT_API_MIN_VERSION,
-  DATE_FORMAT_OPTIONS,
-  getDateFormat,
-  withDateFormat,
-} from './date.js'
+import {fireEvent, makeHandle} from './util.js'
+import {DATE_FORMAT_OPTIONS, getDateFormat, withDateFormat} from './date.js'
 import {
   getTaskLabel,
   getTaskName,
@@ -29,8 +24,11 @@ export function getInitialAppState() {
   let activeGetCount = 0
   let activeSaveCount = 0
   let lastSaveSucceeded = true
-  let apiSupportsDateFormat = false
   const dateFormatOptionsByLocale = new Map()
+
+  function dateFormatLocaleKey(locale) {
+    return (locale || '').replaceAll('-', '_').toLowerCase()
+  }
 
   function isValidDateFormatOptions(options) {
     return (
@@ -337,26 +335,24 @@ export function getInitialAppState() {
     // `background: true` keeps the request out of the progress indicator.
     apiGet: (endpoint, {background = false, ...options} = {}) => {
       const settings = getSettings()
-      const requestLocale =
-        new URLSearchParams(endpoint.split('?')[1] || '').get('locale') ??
-        settings.lang ??
-        ''
+      const requestLocale = new URLSearchParams(
+        endpoint.split('?')[1] || ''
+      ).get('locale')
+      const selectedLocale = settings.lang || 'en'
       const requestUsesSelectedLocale =
-        requestLocale.replaceAll('-', '_').toLowerCase() ===
-        (settings.lang || '').replaceAll('-', '_').toLowerCase()
-      const requestEndpoint = apiSupportsDateFormat
-        ? withDateFormat(
-            endpoint,
-            requestUsesSelectedLocale
-              ? getDateFormat(
-                  settings,
-                  dateFormatOptionsByLocale.get(requestLocale) ||
-                    DATE_FORMAT_OPTIONS
-                )
-              : null,
-            settings.lang
-          )
-        : endpoint
+        requestLocale?.replaceAll('-', '_').toLowerCase() ===
+        selectedLocale.replaceAll('-', '_').toLowerCase()
+      const requestEndpoint = withDateFormat(
+        endpoint,
+        requestUsesSelectedLocale
+          ? getDateFormat(
+              settings,
+              dateFormatOptionsByLocale.get(
+                dateFormatLocaleKey(requestLocale)
+              ) || DATE_FORMAT_OPTIONS
+            )
+          : null
+      )
       if (background) {
         return apiGet(auth, requestEndpoint, options)
       }
@@ -367,20 +363,16 @@ export function getInitialAppState() {
         notifyCounters()
       })
     },
-    setApiVersion: version => {
-      apiSupportsDateFormat = apiVersionAtLeast(
-        {gramps_webapi: {version}},
-        ...DATE_FORMAT_API_MIN_VERSION
-      )
-    },
     getDateFormatOptions: locale =>
-      dateFormatOptionsByLocale.get(locale || '') || DATE_FORMAT_OPTIONS,
-    hasDateFormatOptions: locale => dateFormatOptionsByLocale.has(locale || ''),
+      dateFormatOptionsByLocale.get(dateFormatLocaleKey(locale)) ||
+      DATE_FORMAT_OPTIONS,
+    hasDateFormatOptions: locale =>
+      dateFormatOptionsByLocale.has(dateFormatLocaleKey(locale)),
     setDateFormatOptions: (locale, options) => {
       if (!isValidDateFormatOptions(options)) {
         throw new Error('Invalid date format options')
       }
-      dateFormatOptionsByLocale.set(locale || '', options)
+      dateFormatOptionsByLocale.set(dateFormatLocaleKey(locale), options)
     },
     loadDateFormatOptions: async locale => {
       const query = locale ? `?locale=${encodeURIComponent(locale)}` : ''
@@ -403,7 +395,7 @@ export function getInitialAppState() {
         ) {
           return {error: 'Invalid date format options response'}
         }
-        dateFormatOptionsByLocale.set(locale || '', options)
+        dateFormatOptionsByLocale.set(dateFormatLocaleKey(locale), options)
       }
       return result
     },
