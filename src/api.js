@@ -1,6 +1,7 @@
 import {jwtDecode} from 'jwt-decode'
 
 import {fireEvent, normalizeRect} from './util.js'
+import {addNameFormat} from './nameFormat.js'
 
 export const __APIHOST__ = 'http://localhost:5555'
 
@@ -1155,6 +1156,10 @@ export class Auth {
 // With `etag`, the request is conditional: an unchanged resource returns
 // `{notModified: true}` with the response headers and no data.
 export async function apiGet(auth, endpoint, {etag} = {}) {
+  const nameFormat = getSettings().nameFormat
+  if (nameFormat) {
+    endpoint = addNameFormat(endpoint, nameFormat)
+  }
   let status
   let resJson
   try {

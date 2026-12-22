@@ -66,6 +66,53 @@ describe('personProfileName', () => {
   })
 })
 
+describe('name_display from the backend profile', () => {
+  it('uses name_display of a person profile instead of the parts', () => {
+    expect(
+      personProfileName({
+        name_given: 'Иван',
+        name_surname: 'Иванов',
+        name_display: 'Иванов, Иван Петрович',
+      })
+    ).toBe('Иванов, Иван Петрович')
+  })
+
+  it('keeps name_display even when a surname-first option is passed', () => {
+    expect(
+      personProfileName(
+        {
+          name_given: 'John',
+          name_surname: 'Smith',
+          name_display: 'Smith, John',
+        },
+        {surnameFirst: true}
+      )
+    ).toBe('Smith, John')
+  })
+
+  it('falls back to the parts for an empty or missing name_display', () => {
+    expect(
+      personProfileName({
+        name_given: 'John',
+        name_surname: 'Smith',
+        name_display: '',
+      })
+    ).toBe('John Smith')
+    expect(personProfileName({name_given: 'John'}, {unnamed: ''})).toBe(
+      'John …'
+    )
+  })
+
+  it('uses name_display inside a family profile', () => {
+    expect(
+      familyProfileName({
+        father: {name_display: 'Иванов, Иван Петрович'},
+        mother: {name_display: 'Иванова, Мария Сергеевна'},
+      })
+    ).toBe('Иванов, Иван Петрович & Иванова, Мария Сергеевна')
+  })
+})
+
 describe('nameText', () => {
   it('combines given name, surnames and suffix', () => {
     expect(

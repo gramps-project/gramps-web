@@ -215,6 +215,66 @@ describe('genealogical symbols setting', () => {
   })
 })
 
+describe('name format setting', () => {
+  it('saves a predefined format as a tree setting', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {}, updateSettings}
+
+    element._handleNameFormatSelected({target: {value: '%l, %f'}})
+
+    expect(updateSettings).toHaveBeenCalledWith({nameFormat: '%l, %f'}, true)
+  })
+
+  it('clears the format for the tree default', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {nameFormat: '%f %l'}, updateSettings}
+
+    element._handleNameFormatSelected({target: {value: ''}})
+
+    expect(updateSettings).toHaveBeenCalledWith({nameFormat: ''}, true)
+  })
+
+  it('shows the custom field when custom format is selected', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {}, updateSettings}
+
+    element._handleNameFormatSelected({target: {value: '__custom__'}})
+
+    expect(element._customNameFormat).toBe(true)
+    expect(updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('saves a trimmed custom format', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {}, updateSettings}
+
+    element._handleNameFormatCustom({target: {value: '  %f %y %l  '}})
+
+    expect(updateSettings).toHaveBeenCalledWith({nameFormat: '%f %y %l'}, true)
+  })
+
+  it('does not save an invalid custom format', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {}, updateSettings}
+    vi.spyOn(element, 'dispatchEvent')
+
+    element._handleNameFormatCustom({target: {value: "%f,'@'%l"}})
+
+    expect(updateSettings).not.toHaveBeenCalled()
+    expect(element.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'grampsjs:error',
+        detail: {message: 'Invalid name format'},
+      })
+    )
+  })
+})
+
 describe('account details', () => {
   afterEach(() => {
     vi.restoreAllMocks()

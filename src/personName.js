@@ -45,8 +45,11 @@ export function nameText(name, options) {
   )
 }
 
-// The name of a person profile
+// The name of a person profile: the backend's formatted name if present
 export function personProfileName(profile, options) {
+  if (profile?.name_display) {
+    return profile.name_display
+  }
   return formatParts(
     {
       given: profile?.name_given,
