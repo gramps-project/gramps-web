@@ -209,22 +209,19 @@ export class GrampsjsPerson extends GrampsjsObject {
     if (!this.data.profile) {
       return ''
     }
-    const surname = this.data.profile.name_surname || '…'
-    const suffix = this.data.profile.name_suffix || ''
+    const fullName = personProfileName(this.data.profile)
     const call = this.data?.primary_name?.call
-    let given = this.data.profile.name_given || call || '…'
-    const callIndex = call && call !== given ? given.search(call) : -1
-    given =
-      callIndex > -1
-        ? html`
-            ${given.substring(0, callIndex)}
-            <span class="given-name"
-              >${given.substring(callIndex, callIndex + call.length)}</span
-            >
-            ${given.substring(callIndex + call.length)}
-          `
-        : given
-    return html`${given} ${surname} ${suffix}`
+    const given = this.data.profile.name_given || ''
+    const showCall =
+      call && call !== given && given.includes(call)
+        ? fullName.indexOf(call)
+        : -1
+    if (showCall === -1) {
+      return html`${fullName}`
+    }
+    return html`${fullName.substring(0, showCall)}<span class="given-name"
+        >${fullName.substring(showCall, showCall + call.length)}</span
+      >${fullName.substring(showCall + call.length)}`
   }
 
   _renderBirth() {
