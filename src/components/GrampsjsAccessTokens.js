@@ -11,7 +11,7 @@ import {mdiCheck, mdiContentCopy} from '@mdi/js'
 
 import {sharedStyles} from '../SharedStyles.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
-import {fireEvent} from '../util.js'
+import {apiVersionAtLeast, fireEvent} from '../util.js'
 import './GrampsjsIcon.js'
 
 // Scopes with `multiple` hold several labelled tokens per user, one per
@@ -31,6 +31,10 @@ const PERSISTENT_ACCESS_TOKEN_SCOPES = [
 ]
 
 const TOKEN_LABEL_MAX_LENGTH = 100
+
+export function supportsPersistentAccessTokens(dbInfo) {
+  return apiVersionAtLeast(dbInfo, 3, 18)
+}
 
 function scopeInfo(scope) {
   return PERSISTENT_ACCESS_TOKEN_SCOPES.find(s => s.scope === scope)
