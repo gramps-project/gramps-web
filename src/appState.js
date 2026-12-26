@@ -10,8 +10,13 @@ import {
   updateTaskStatus,
 } from './api.js'
 import {getCurrentTheme} from './theme.js'
-import {fireEvent, makeHandle} from './util.js'
-import {DATE_FORMAT_OPTIONS, getDateFormat, withDateFormat} from './date.js'
+import {apiVersionAtLeast, fireEvent, makeHandle} from './util.js'
+import {
+  DATE_FORMAT_OPTIONS,
+  DATE_FORMATS_ENDPOINT_MIN_VERSION,
+  getDateFormat,
+  withDateFormat,
+} from './date.js'
 import {
   getTaskLabel,
   getTaskName,
@@ -333,7 +338,10 @@ export function getInitialAppState() {
       pageId3: '',
     },
     // `background: true` keeps the request out of the progress indicator.
-    apiGet: (endpoint, {background = false, ...options} = {}) => {
+    apiGet: function apiGetState(
+      endpoint,
+      {background = false, ...options} = {}
+    ) {
       const settings = getSettings()
       const requestLocale = new URLSearchParams(
         endpoint.split('?')[1] || ''
@@ -351,7 +359,8 @@ export function getInitialAppState() {
                 dateFormatLocaleKey(requestLocale)
               ) || DATE_FORMAT_OPTIONS
             )
-          : null
+          : null,
+        this.dbInfo
       )
       if (background) {
         return apiGet(auth, requestEndpoint, options)
@@ -374,7 +383,15 @@ export function getInitialAppState() {
       }
       dateFormatOptionsByLocale.set(dateFormatLocaleKey(locale), options)
     },
-    loadDateFormatOptions: async locale => {
+    loadDateFormatOptions: async function loadDateFormatOptions(locale) {
+      if (
+        this.dbInfo?.gramps_webapi?.version &&
+        !apiVersionAtLeast(this.dbInfo, ...DATE_FORMATS_ENDPOINT_MIN_VERSION)
+      ) {
+        const options = DATE_FORMAT_OPTIONS
+        dateFormatOptionsByLocale.set(dateFormatLocaleKey(locale), options)
+        return {data: {formats: options}}
+      }
       const query = locale ? `?locale=${encodeURIComponent(locale)}` : ''
       const result = await apiGet(auth, `/api/date-formats/${query}`)
       if ('data' in result) {

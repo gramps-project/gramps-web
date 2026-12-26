@@ -2,7 +2,10 @@
 Date utility functions
 */
 
+import {apiVersionAtLeast} from './util.js'
+
 export const DATE_FORMATS_ENDPOINT_MIN_VERSION = [3, 27, 0]
+export const DATE_FORMAT_QUERY_MIN_VERSION = [3, 26, 0]
 
 export const DATE_FORMAT_OPTIONS = [{format: 0, label: 'YYYY-MM-DD (ISO)'}]
 
@@ -44,7 +47,28 @@ export function getDateYear(date) {
   return match?.[1] || ''
 }
 
-export function withDateFormat(endpoint, dateFormat) {
+export function withDateFormat(endpoint, dateFormat, dbInfo) {
+  if (
+    dbInfo?.gramps_webapi?.version &&
+    !apiVersionAtLeast(dbInfo, ...DATE_FORMAT_QUERY_MIN_VERSION)
+  ) {
+    return endpoint
+  }
+
+  const unsupportedEndpoint =
+    /\/api\/(?:relations|filters)\//.test(endpoint) ||
+    /\/(?:dna\/matches|ydna)(?:[/?]|$)/.test(endpoint)
+  const supportedObjectEndpoint =
+    /^\/api\/(?:people|families|events|places|sources|citations|repositories|media|notes|tags)(?:\/|[?]|$)/.test(
+      endpoint
+    )
+  if (
+    dbInfo?.gramps_webapi?.version &&
+    (unsupportedEndpoint || !supportedObjectEndpoint)
+  ) {
+    return endpoint
+  }
+
   if (
     !/[?&]locale=/.test(endpoint) ||
     !Number.isInteger(dateFormat) ||

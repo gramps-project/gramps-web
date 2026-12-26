@@ -1,6 +1,8 @@
 import {describe, it, expect} from 'vitest'
 import {
   DATE_FORMAT_OPTIONS,
+  DATE_FORMAT_QUERY_MIN_VERSION,
+  DATE_FORMATS_ENDPOINT_MIN_VERSION,
   getDateFormat,
   getDateYear,
   supportsDateFormat,
@@ -116,5 +118,31 @@ describe('withDateFormat', () => {
       '/api/people/?locale=de&date_format=4'
     )
     expect(withDateFormat('/api/people/', -1)).to.equal('/api/people/')
+  })
+
+  it('supports date format queries only on compatible APIs and object endpoints', () => {
+    const oldDbInfo = {gramps_webapi: {version: '3.25.9'}}
+    const newDbInfo = {gramps_webapi: {version: '3.26.0'}}
+    expect(DATE_FORMAT_QUERY_MIN_VERSION).to.deep.equal([3, 26, 0])
+    expect(DATE_FORMATS_ENDPOINT_MIN_VERSION).to.deep.equal([3, 27, 0])
+    expect(
+      withDateFormat('/api/people/?locale=de', 6, oldDbInfo)
+    ).not.to.contain('date_format=')
+    expect(withDateFormat('/api/people/?locale=de', 6, newDbInfo)).to.contain(
+      'date_format=6'
+    )
+  })
+
+  it('does not add date format to unsupported locale endpoints', () => {
+    const dbInfo = {gramps_webapi: {version: '3.27.0'}}
+    for (const endpoint of [
+      '/api/relations/person1/person2/paths?max=5&locale=en',
+      '/api/people/p1/dna/matches?locale=en',
+      '/api/people/p1/ydna?locale=en',
+      '/api/filters/people?locale=en',
+      '/api/search/?query=test&locale=en',
+    ]) {
+      expect(withDateFormat(endpoint, 3, dbInfo)).not.to.contain('date_format=')
+    }
   })
 })

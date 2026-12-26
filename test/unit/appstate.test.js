@@ -279,6 +279,40 @@ describe('appState date format requests', () => {
     expect(fetchMock.mock.calls[0][0]).not.to.contain('date_format=')
   })
 
+  it('does not add date format on APIs older than 3.26', async () => {
+    localStorage.setItem(
+      'grampsjs_settings',
+      JSON.stringify({lang: 'en', dateFormat: 3})
+    )
+    const fetchMock = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: () => Promise.resolve({}),
+      headers: {get: () => null},
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const appState = getInitialAppState()
+    appState.dbInfo = {gramps_webapi: {version: '3.25.9'}}
+    await appState.apiGet('/api/people/?locale=en')
+
+    expect(fetchMock.mock.calls[0][0]).not.to.contain('date_format=')
+  })
+
+  it('does not request date format options on APIs older than 3.27', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    const appState = getInitialAppState()
+    appState.dbInfo = {gramps_webapi: {version: '3.26.2'}}
+    const result = await appState.loadDateFormatOptions('en')
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(result.data.formats).to.deep.equal([
+      {format: 0, label: 'YYYY-MM-DD (ISO)'},
+    ])
+  })
+
   it('falls back to ISO when a saved format is unsupported', async () => {
     localStorage.setItem(
       'grampsjs_settings',
