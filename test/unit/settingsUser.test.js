@@ -215,6 +215,94 @@ describe('genealogical symbols setting', () => {
   })
 })
 
+describe('name format setting', () => {
+  it('saves a predefined format as a tree setting', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {}, updateSettings}
+
+    element._handleNameFormatSelected({target: {value: '%l, %f'}})
+
+    expect(updateSettings).toHaveBeenCalledWith({nameFormat: '%l, %f'}, true)
+  })
+
+  it('clears the format for the default display', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {nameFormat: '%f %l'}, updateSettings}
+
+    element._handleNameFormatSelected({target: {value: ''}})
+
+    expect(updateSettings).toHaveBeenCalledWith({nameFormat: ''}, true)
+  })
+
+  it('offers the standard formats when the tree has none of its own', () => {
+    const element = new GrampsjsViewSettingsUser()
+    element._nameFormats = []
+
+    expect(element._nameFormatOptions().map(f => f.format)).toEqual([
+      '%l, %f %s',
+      '%f',
+      '%f %l %s',
+      '%1m %2m %o, %f %1y %s %0m',
+    ])
+  })
+
+  it('lists the tree formats first and without duplicates', () => {
+    const element = new GrampsjsViewSettingsUser()
+    element._nameFormats = [
+      {name: 'Фамилия Имя Отчество', format: '%m %f %y'},
+      {name: 'Given Surname Suffix', format: '%f %l %s'},
+    ]
+
+    expect(element._nameFormatOptions().map(f => f.format)).toEqual([
+      '%m %f %y',
+      '%f %l %s',
+      '%l, %f %s',
+      '%f',
+      '%1m %2m %o, %f %1y %s %0m',
+    ])
+  })
+
+  it('shows the custom field when custom format is selected', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {}, updateSettings}
+
+    element._handleNameFormatSelected({target: {value: '__custom__'}})
+
+    expect(element._customNameFormat).toBe(true)
+    expect(updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('saves a trimmed custom format', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {}, updateSettings}
+
+    element._handleNameFormatCustom({target: {value: '  %f %y %l  '}})
+
+    expect(updateSettings).toHaveBeenCalledWith({nameFormat: '%f %y %l'}, true)
+  })
+
+  it('does not save an invalid custom format', () => {
+    const element = new GrampsjsViewSettingsUser()
+    const updateSettings = vi.fn()
+    element.appState = {settings: {}, updateSettings}
+    vi.spyOn(element, 'dispatchEvent')
+
+    element._handleNameFormatCustom({target: {value: "%f,'@'%l"}})
+
+    expect(updateSettings).not.toHaveBeenCalled()
+    expect(element.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'grampsjs:error',
+        detail: {message: 'Invalid name format'},
+      })
+    )
+  })
+})
+
 describe('account details', () => {
   afterEach(() => {
     vi.restoreAllMocks()

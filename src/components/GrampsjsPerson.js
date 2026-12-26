@@ -206,25 +206,60 @@ export class GrampsjsPerson extends GrampsjsObject {
   }
 
   _displayName() {
-    if (!this.data.profile) {
+    const profile = this.data?.profile
+    if (!profile) {
       return ''
     }
-    const surname = this.data.profile.name_surname || '…'
-    const suffix = this.data.profile.name_suffix || ''
+    const fullName = personProfileName(profile)
     const call = this.data?.primary_name?.call
-    let given = this.data.profile.name_given || call || '…'
-    const callIndex = call && call !== given ? given.search(call) : -1
-    given =
-      callIndex > -1
-        ? html`
-            ${given.substring(0, callIndex)}
-            <span class="given-name"
-              >${given.substring(callIndex, callIndex + call.length)}</span
-            >
-            ${given.substring(callIndex + call.length)}
-          `
-        : given
-    return html`${given} ${surname} ${suffix}`
+    const given = profile.name_given || ''
+    const showCall =
+      call && call !== given && given.includes(call)
+        ? this._callNameIndex(fullName, given, call, profile.name_surname || '')
+        : -1
+    if (showCall === -1) {
+      return html`${fullName}`
+    }
+    return html`${fullName.substring(0, showCall)}<span class="given-name"
+        >${fullName.substring(showCall, showCall + call.length)}</span
+      >${fullName.substring(showCall + call.length)}`
+  }
+
+  // Position of the call name inside the given name as it appears in the
+  // formatted name, or -1. The given name is searched where it does not
+  // overlap the surname, so that a call name inside the surname
+  // ("Johnson, John") is not highlighted.
+  // eslint-disable-next-line class-methods-use-this
+  _callNameIndex(fullName, given, call, surname = '') {
+    if (!call || !given) {
+      return -1
+    }
+    const callIndex = given.indexOf(call)
+    if (callIndex === -1) {
+      return -1
+    }
+    const surnameRanges = []
+    for (
+      let i = surname ? fullName.indexOf(surname) : -1;
+      i !== -1;
+      i = fullName.indexOf(surname, i + 1)
+    ) {
+      surnameRanges.push([i, i + surname.length])
+    }
+    for (
+      let i = fullName.indexOf(given);
+      i !== -1;
+      i = fullName.indexOf(given, i + 1)
+    ) {
+      const end = i + given.length
+      const overlapsSurname = surnameRanges.some(
+        ([start, stop]) => i < stop && start < end
+      )
+      if (!overlapsSurname) {
+        return i + callIndex
+      }
+    }
+    return -1
   }
 
   _renderBirth() {

@@ -9,6 +9,7 @@ import {
 } from './GrampsjsViewObjectsBase.js'
 import {prettyTimeDiffTimestamp, personFilter, filterCounts} from '../util.js'
 import {placeDisplayText} from '../placeDisplay.js'
+import {personProfileName} from '../personName.js'
 import {
   associationsFilter,
   privacyFilter,
@@ -23,8 +24,7 @@ export class GrampsjsViewPeople extends GrampsjsViewObjectsBase {
     super()
     this._columns = [
       {name: 'Gramps ID', key: 'grampsId', sortKey: 'gramps_id'},
-      {name: 'Surname', key: 'surname', sortKey: 'surname'},
-      {name: 'Given name', key: 'given'},
+      {name: 'Name', key: 'name', sortKey: 'surname'},
       {name: 'Birth Date', key: 'birth', sortKey: 'birth'},
       {name: 'Birth Place', key: 'birthPlace', defaultVisible: false},
       {
@@ -68,8 +68,7 @@ export class GrampsjsViewPeople extends GrampsjsViewObjectsBase {
     const age = row?.profile?.death?.age ?? ''
     return {
       grampsId: row.gramps_id,
-      surname: row?.profile?.name_surname,
-      given: row?.profile?.name_given,
+      name: personProfileName(row?.profile || {}),
       birth: birthDate,
       birthPlace: placeDisplayText(row?.profile?.birth),
       death: deathDate,

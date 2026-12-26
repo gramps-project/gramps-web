@@ -1,4 +1,5 @@
-import {describe, it, expect} from 'vitest'
+import {describe, it, expect, beforeEach, afterEach} from 'vitest'
+import {updateSettings} from '../../src/api.js'
 import {
   familyProfileName,
   nameText,
@@ -63,6 +64,82 @@ describe('personProfileName', () => {
       '…, John'
     )
     expect(personProfileName({}, {surnameFirst: true})).toBe('…')
+  })
+})
+
+describe('name_display from the backend profile', () => {
+  beforeEach(() => {
+    updateSettings({nameFormat: '%m, %f %y'}, true)
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('uses name_display of a person profile when a format is chosen', () => {
+    expect(
+      personProfileName({
+        name_given: 'Иван',
+        name_surname: 'Иванов',
+        name_display: 'Иванов, Иван Петрович',
+      })
+    ).toBe('Иванов, Иван Петрович')
+  })
+
+  it('keeps the name parts when no format is chosen', () => {
+    localStorage.clear()
+    expect(
+      personProfileName({
+        name_given: 'John',
+        name_surname: 'Smith',
+        name_display: 'Smith, John',
+      })
+    ).toBe('John Smith')
+  })
+
+  it('ignores name_display when the caller asks for its own name order', () => {
+    expect(
+      personProfileName(
+        {
+          name_given: 'John',
+          name_surname: 'Smith',
+          name_display: 'Smith, John Peter',
+        },
+        {surnameFirst: true}
+      )
+    ).toBe('Smith, John')
+    expect(
+      personProfileName(
+        {
+          name_given: 'John',
+          name_surname: 'Smith',
+          name_display: 'Smith, John Peter',
+        },
+        {surnameFirst: false}
+      )
+    ).toBe('John Smith')
+  })
+
+  it('falls back to the parts for an empty or missing name_display', () => {
+    expect(
+      personProfileName({
+        name_given: 'John',
+        name_surname: 'Smith',
+        name_display: '',
+      })
+    ).toBe('John Smith')
+    expect(personProfileName({name_given: 'John'}, {unnamed: ''})).toBe(
+      'John …'
+    )
+  })
+
+  it('uses name_display inside a family profile', () => {
+    expect(
+      familyProfileName({
+        father: {name_display: 'Иванов, Иван Петрович'},
+        mother: {name_display: 'Иванова, Мария Сергеевна'},
+      })
+    ).toBe('Иванов, Иван Петрович & Иванова, Мария Сергеевна')
   })
 })
 
