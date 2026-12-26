@@ -413,6 +413,15 @@ export class GrampsJs extends LitElement {
                 <dd>${this._('Fit to window')}</dd>
               </dl>
             </div>
+            <div>
+              <h4>${this._('Tasks')}</h4>
+              <dl>
+                <dt><span>j</span></dt>
+                <dd>${this._('Next')}</dd>
+                <dt><span>k</span></dt>
+                <dd>${this._('Previous')}</dd>
+              </dl>
+            </div>
           </section>
         </div>
       </md-dialog>

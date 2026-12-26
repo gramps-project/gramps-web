@@ -51,9 +51,11 @@ import {
   HIDE_DONE_DAYS,
   collapseKey,
   groupTaskList,
+  groupTasksByStatus,
   hideOldDoneTasks,
   isGroupedSort,
 } from '../taskBoard.js'
+import {saveTaskOrder} from '../taskNav.js'
 
 class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
@@ -400,6 +402,10 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
       this._groups = this._isGrouped
         ? groupTaskList(tasks, {by: this._sortKey, hiddenDone: hidden})
         : []
+      // the page of a task steps through the list in this order
+      if (this.data.length > 0) {
+        saveTaskOrder(this._shownTasks)
+      }
       const handles = this._selectableTasks.map(task => task.handle)
       const selected = this._selectedHandles.filter(handle =>
         handles.includes(handle)
@@ -453,6 +459,17 @@ class GrampsjsTasks extends GrampsjsAppStateMixin(LitElement) {
 
   _isCollapsed(key) {
     return this._settings.collapsed.includes(collapseKey(this._sortKey, key))
+  }
+
+  // the tasks in the order the board or the list shows them, column by column
+  // or group by group
+  get _shownTasks() {
+    if (this._isBoard) {
+      return groupTasksByStatus(this._tasks).flatMap(({tasks}) => tasks)
+    }
+    return this._isGrouped
+      ? this._groups.flatMap(({tasks}) => tasks)
+      : this._tasks
   }
 
   // the tasks that select all selects: all but those of collapsed groups

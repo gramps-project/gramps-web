@@ -1,6 +1,7 @@
 import {describe, it, expect, afterEach, vi} from 'vitest'
 import '../../src/components/GrampsjsTasks.js'
 import {GrampsjsViewTasks} from '../../src/views/GrampsjsViewTasks.js'
+import {loadTaskOrder} from '../../src/taskNav.js'
 import {fireEvent} from '../../src/util.js'
 import {
   filterTasks,
@@ -603,6 +604,21 @@ describe('GrampsjsTasks done tasks and board', () => {
     await el.updateComplete
     expect(rows(el)).toHaveLength(3)
     expect($(el, '.hidden-done')).toBeNull()
+  })
+
+  it('keeps the order shown in the list and on the board', async () => {
+    const data = [
+      task('old', {status: 'Open', priority: '5', title: 'A', change: now - 9}),
+      task('new', {status: 'Open', priority: '5', title: 'B', change: now}),
+      task('waiting', {status: 'Waiting', title: 'C', change: now}),
+      task('hidden', {status: 'Done', title: 'D', change: 1}),
+    ]
+    const order = () => loadTaskOrder().map(([handle]) => handle)
+    const el = await mount({data})
+    expect(order()).toEqual(['old', 'new', 'waiting'])
+    layoutButton(el, 'board').click()
+    await el.updateComplete
+    expect(order()).toEqual(['new', 'old', 'waiting'])
   })
 
   it('switches to the board and remembers it', async () => {

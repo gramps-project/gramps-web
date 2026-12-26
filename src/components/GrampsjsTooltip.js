@@ -102,10 +102,10 @@ export class GrampsjsTooltip extends GrampsjsAppStateMixin(LitElement) {
 
   updated(changedProperties) {
     if (changedProperties.has('content') && this.content) {
-      this._tippy.setContent(this.content)
+      this._tippy.setContent?.(this.content)
     }
     if (changedProperties.has('appState')) {
-      this._tippy.setContent(this.content || this.innerHTML)
+      this._tippy.setContent?.(this.content || this.innerHTML)
     }
   }
 

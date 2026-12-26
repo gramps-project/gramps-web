@@ -6,6 +6,7 @@ import {hasThumbnail, linkUrls, mediaIconPath} from '../util.js'
 import {getThumbnailUrl} from '../api.js'
 import {IMAGE_PLACEHOLDER} from '../inlineImages.js'
 import {listStyles, renderLists} from './noteLists.js'
+import {renderChecklistBoxes} from '../taskChecklist.js'
 import './GrampsjsIcon.js'
 import './GrampsjsMediaPlayer.js'
 
@@ -132,7 +133,7 @@ export class GrampsjsNoteContent extends LitElement {
         }
 
         .note.columns {
-          column-width: 30em;
+          column-width: var(--grampsjs-note-column-width, 30em);
           column-gap: 2em;
           orphans: 2;
           widows: 2;
@@ -183,6 +184,24 @@ export class GrampsjsNoteContent extends LitElement {
           opacity: 0.7;
         }
 
+        .check-box {
+          width: 1.05em;
+          height: 1.05em;
+          margin: 0 0.5em 0 0;
+          vertical-align: -0.12em;
+          accent-color: var(--md-sys-color-primary);
+          cursor: pointer;
+        }
+
+        .check-box:disabled {
+          cursor: default;
+        }
+
+        .check-line.checked {
+          text-decoration: line-through;
+          color: var(--grampsjs-body-font-color-50);
+        }
+
         .note-container.frame {
           border-left: 3px solid var(--md-sys-color-outline-variant);
           padding: 4px 24px;
@@ -210,6 +229,10 @@ export class GrampsjsNoteContent extends LitElement {
       framed: {type: Boolean},
       columns: {type: Boolean},
       inlineMedia: {type: Object},
+      // lines starting with "[ ]" or "[x]" become checkboxes, whose changes
+      // fire `checklist:toggle` with {index, checked, total}
+      checklist: {type: Boolean},
+      checklistDisabled: {type: Boolean},
     }
   }
 
@@ -218,6 +241,9 @@ export class GrampsjsNoteContent extends LitElement {
     this.framed = false
     this.columns = false
     this.inlineMedia = {}
+    this.checklist = false
+    this.checklistDisabled = false
+    this._checkCount = 0
   }
 
   render() {
@@ -240,6 +266,34 @@ export class GrampsjsNoteContent extends LitElement {
     renderInlineImages(noteContent, this.inlineMedia)
     this._wireLinks(noteContent)
     this._styleHighlights(noteContent)
+    this._checkCount = this.checklist
+      ? renderChecklistBoxes(noteContent, {disabled: this.checklistDisabled})
+      : 0
+  }
+
+  firstUpdated() {
+    this.shadowRoot
+      .getElementById('note-content')
+      .addEventListener('change', e => this._handleCheckChange(e))
+  }
+
+  _handleCheckChange(e) {
+    const box = e.target
+    if (!box.classList?.contains('check-box')) {
+      return
+    }
+    box.nextElementSibling?.classList.toggle('checked', box.checked)
+    this.dispatchEvent(
+      new CustomEvent('checklist:toggle', {
+        bubbles: true,
+        composed: true,
+        detail: {
+          index: Number(box.dataset.index),
+          checked: box.checked,
+          total: this._checkCount,
+        },
+      })
+    )
   }
 
   // Render highlights from the backend HTML like the editor does, blended
