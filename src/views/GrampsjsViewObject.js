@@ -869,7 +869,7 @@ export class GrampsjsViewObject extends GrampsjsView {
   }
 
   async removePersonFromFamily({familyHandle, role}) {
-    const personHandle = this._data.handle
+    const person = this._data
     const res = await this.appState.apiGet(`/api/families/${familyHandle}`)
     if ('error' in res) {
       fireEvent(this, 'grampsjs:error', {message: res.error})
@@ -878,21 +878,21 @@ export class GrampsjsViewObject extends GrampsjsView {
     const family = res.data
     if (role === 'child') {
       const children = family.child_ref_list.filter(
-        ref => ref.ref !== personHandle
+        ref => ref.ref !== person.handle
       )
       if (children.length !== family.child_ref_list.length) {
         return this.updateProp(family, 'family', {child_ref_list: children})
       }
     } else {
       const slot = ['father_handle', 'mother_handle'].find(
-        key => family[key] === personHandle
+        key => family[key] === person.handle
       )
       if (slot) return this.updateProp(family, 'family', {[slot]: ''})
     }
-    fireEvent(this, 'grampsjs:error', {
-      message: this._('These changes can no longer be applied.'),
+    const list = role === 'child' ? 'parent_family_list' : 'family_list'
+    return this.updateProp(person, 'person', {
+      [list]: person[list].filter(handle => handle !== familyHandle),
     })
-    return false
   }
 
   // add a handle to a list of handle
