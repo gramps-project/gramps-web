@@ -18,21 +18,31 @@ export function isValidNameFormat(format) {
   )
 }
 
-// Endpoints whose responses contain profiles or other server-formatted names
-const NAME_FORMAT_ENDPOINTS = [
-  '/api/people',
-  '/api/families',
-  '/api/events',
-  '/api/search',
-  '/api/timeline',
-  '/api/anniversaries',
+// Gramps' standard name formats (gramps.gen.display.name.STANDARD_FORMATS).
+// The API lists only the formats stored in the tree, which are usually none,
+// so the standard ones are offered here as well. The empty default format is
+// the "Default" option of the select.
+export const BUILTIN_NAME_FORMATS = [
+  {name: 'Surname, Given Suffix', format: '%l, %f %s'},
+  {name: 'Given', format: '%f'},
+  {name: 'Given Surname Suffix', format: '%f %l %s'},
+  {
+    name: 'Main Surnames, Given Patronymic Suffix Prefix',
+    format: '%1m %2m %o, %f %1y %s %0m',
+  },
 ]
+
+// GET endpoints that accept the `name_format` query parameter: the Gramps
+// object and objects resources. Sub-resources (e.g. /people/<handle>/dna/...)
+// take their own arguments and reject it, so only the resource itself and a
+// single handle may follow. /api/search and /api/timeline return profiles as
+// well, but their query arguments do not declare `name_format`.
+const NAME_FORMAT_ENDPOINT_REGEXP =
+  /^\/api\/(people|families|events)(\/[^/]+)?\/?$/
 
 export function supportsNameFormat(endpoint) {
   const path = endpoint.split('?')[0]
-  return NAME_FORMAT_ENDPOINTS.some(
-    prefix => path === prefix || path.startsWith(`${prefix}/`)
-  )
+  return NAME_FORMAT_ENDPOINT_REGEXP.test(path)
 }
 
 export function addNameFormat(endpoint, format) {

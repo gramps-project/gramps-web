@@ -1,4 +1,5 @@
-import {describe, it, expect} from 'vitest'
+import {describe, it, expect, beforeEach, afterEach} from 'vitest'
+import {updateSettings} from '../../src/api.js'
 import {
   familyProfileName,
   nameText,
@@ -67,7 +68,15 @@ describe('personProfileName', () => {
 })
 
 describe('name_display from the backend profile', () => {
-  it('uses name_display of a person profile instead of the parts', () => {
+  beforeEach(() => {
+    updateSettings({nameFormat: '%m, %f %y'}, true)
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('uses name_display of a person profile when a format is chosen', () => {
     expect(
       personProfileName({
         name_given: 'Иван',
@@ -77,17 +86,38 @@ describe('name_display from the backend profile', () => {
     ).toBe('Иванов, Иван Петрович')
   })
 
-  it('keeps name_display even when a surname-first option is passed', () => {
+  it('keeps the name parts when no format is chosen', () => {
+    localStorage.clear()
+    expect(
+      personProfileName({
+        name_given: 'John',
+        name_surname: 'Smith',
+        name_display: 'Smith, John',
+      })
+    ).toBe('John Smith')
+  })
+
+  it('ignores name_display when the caller asks for its own name order', () => {
     expect(
       personProfileName(
         {
           name_given: 'John',
           name_surname: 'Smith',
-          name_display: 'Smith, John',
+          name_display: 'Smith, John Peter',
         },
         {surnameFirst: true}
       )
     ).toBe('Smith, John')
+    expect(
+      personProfileName(
+        {
+          name_given: 'John',
+          name_surname: 'Smith',
+          name_display: 'Smith, John Peter',
+        },
+        {surnameFirst: false}
+      )
+    ).toBe('John Smith')
   })
 
   it('falls back to the parts for an empty or missing name_display', () => {

@@ -31,7 +31,7 @@ import {
 } from '../api.js'
 import {fireEvent} from '../util.js'
 import {personName} from '../personName.js'
-import {isValidNameFormat} from '../nameFormat.js'
+import {BUILTIN_NAME_FORMATS, isValidNameFormat} from '../nameFormat.js'
 import {fetchLinkedPeople} from '../userPersonLink.js'
 import {applyScheme, DEFAULT_PRIMARY, DEFAULT_SECONDARY} from '../theme.js'
 import {DEFAULT_TREE_VIEW, TREE_VIEWS} from '../treeDefaults.js'
@@ -376,11 +376,25 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
     `
   }
 
+  // The formats offered in the select: the tree's own formats first, then
+  // Gramps' standard ones, without duplicates. Only the tree's formats are
+  // returned by /api/name-formats/, and a tree usually has none of its own.
+  _nameFormatOptions() {
+    const seen = new Set()
+    return [...this._nameFormats, ...BUILTIN_NAME_FORMATS]
+      .filter(format => format && isValidNameFormat(format.format))
+      .filter(format => {
+        if (seen.has(format.format)) {
+          return false
+        }
+        seen.add(format.format)
+        return true
+      })
+  }
+
   renderNameFormatSelect() {
     const current = this.appState.settings.nameFormat || ''
-    const predefined = this._nameFormats.filter(f =>
-      isValidNameFormat(f.format)
-    )
+    const predefined = this._nameFormatOptions()
     const isPredefined = predefined.some(f => f.format === current)
     const isCustom = this._customNameFormat || (current !== '' && !isPredefined)
     const value = isCustom ? CUSTOM_NAME_FORMAT : current
@@ -391,7 +405,7 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
         @change="${this._handleNameFormatSelected}"
       >
         <md-select-option value="" ?selected=${value === ''}>
-          ${this._('Tree default')}
+          ${this._('Default')}
         </md-select-option>
         ${predefined.map(
           format => html`
@@ -399,7 +413,7 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
               value="${format.format}"
               ?selected=${value === format.format}
             >
-              ${format.name}
+              ${this._(format.name)}
             </md-select-option>
           `
         )}
@@ -415,7 +429,9 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
 
   renderCustomNameFormatField() {
     const current = this.appState.settings.nameFormat || ''
-    const isPredefined = this._nameFormats.some(f => f.format === current)
+    const isPredefined = this._nameFormatOptions().some(
+      f => f.format === current
+    )
     if (!this._customNameFormat && (current === '' || isPredefined)) {
       return ''
     }
@@ -438,7 +454,9 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
     }
     this._customNameFormat = false
     if (value && !isValidNameFormat(value)) {
-      fireEvent(this, 'grampsjs:error', {message: 'Invalid name format'})
+      fireEvent(this, 'grampsjs:error', {
+        message: this._('Invalid name format'),
+      })
       return
     }
     this.appState.updateSettings({nameFormat: value}, true)
@@ -447,7 +465,9 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
   _handleNameFormatCustom(event) {
     const value = (event.target.value || '').trim()
     if (!isValidNameFormat(value)) {
-      fireEvent(this, 'grampsjs:error', {message: 'Invalid name format'})
+      fireEvent(this, 'grampsjs:error', {
+        message: this._('Invalid name format'),
+      })
       return
     }
     this._customNameFormat = true

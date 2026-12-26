@@ -206,15 +206,16 @@ export class GrampsjsPerson extends GrampsjsObject {
   }
 
   _displayName() {
-    if (!this.data.profile) {
+    const profile = this.data?.profile
+    if (!profile) {
       return ''
     }
-    const fullName = personProfileName(this.data.profile)
+    const fullName = personProfileName(profile)
     const call = this.data?.primary_name?.call
-    const given = this.data.profile.name_given || ''
+    const given = profile.name_given || ''
     const showCall =
       call && call !== given && given.includes(call)
-        ? fullName.indexOf(call)
+        ? this._callNameIndex(fullName, given, call, profile.name_surname || '')
         : -1
     if (showCall === -1) {
       return html`${fullName}`
@@ -222,6 +223,43 @@ export class GrampsjsPerson extends GrampsjsObject {
     return html`${fullName.substring(0, showCall)}<span class="given-name"
         >${fullName.substring(showCall, showCall + call.length)}</span
       >${fullName.substring(showCall + call.length)}`
+  }
+
+  // Position of the call name inside the given name as it appears in the
+  // formatted name, or -1. The given name is searched where it does not
+  // overlap the surname, so that a call name inside the surname
+  // ("Johnson, John") is not highlighted.
+  // eslint-disable-next-line class-methods-use-this
+  _callNameIndex(fullName, given, call, surname = '') {
+    if (!call || !given) {
+      return -1
+    }
+    const callIndex = given.indexOf(call)
+    if (callIndex === -1) {
+      return -1
+    }
+    const surnameRanges = []
+    for (
+      let i = surname ? fullName.indexOf(surname) : -1;
+      i !== -1;
+      i = fullName.indexOf(surname, i + 1)
+    ) {
+      surnameRanges.push([i, i + surname.length])
+    }
+    for (
+      let i = fullName.indexOf(given);
+      i !== -1;
+      i = fullName.indexOf(given, i + 1)
+    ) {
+      const end = i + given.length
+      const overlapsSurname = surnameRanges.some(
+        ([start, stop]) => i < stop && start < end
+      )
+      if (!overlapsSurname) {
+        return i + callIndex
+      }
+    }
+    return -1
   }
 
   _renderBirth() {

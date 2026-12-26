@@ -2,6 +2,9 @@ import {jwtDecode} from 'jwt-decode'
 
 import {fireEvent, normalizeRect} from './util.js'
 import {addNameFormat} from './nameFormat.js'
+import {getTreeId, getSettings} from './settings.js'
+
+export {getTreeId, getSettings, updateSettings} from './settings.js'
 
 export const __APIHOST__ = 'http://localhost:5555'
 
@@ -25,17 +28,6 @@ export function storeAuthToken(authToken, expires) {
 
 export function storeRefreshToken(refreshToken) {
   localStorage.setItem('refresh_token', refreshToken)
-}
-
-export function getTreeId() {
-  const accessToken = localStorage.getItem('access_token')
-  let claims = {}
-  try {
-    claims = jwtDecode(accessToken) || {}
-  } catch {
-    claims = {}
-  }
-  return claims.tree
 }
 
 export function getTreeFromToken(token) {
@@ -91,38 +83,6 @@ export function getPermissions() {
   } catch (e) {
     return []
   }
-}
-
-// grampsjs_settings are tree-independent settings
-// grampsjs_settings_tree are tree-dependendent settings
-// this function returns all of them without distinguishing
-export function getSettings() {
-  try {
-    const settingString = localStorage.getItem('grampsjs_settings')
-    const settings = JSON.parse(settingString) || {}
-    const settingStringTree = localStorage.getItem('grampsjs_settings_tree')
-    const treeId = getTreeId() || 'unknown'
-    const settingsTree = JSON.parse(settingStringTree)?.[treeId] || {}
-    return {...settings, ...settingsTree}
-  } catch (e) {
-    return {}
-  }
-}
-
-// update the settings; if `tree` is true, update the tree-dependent settings
-// otherwise the tree-independent ones
-export function updateSettings(settings, tree = false) {
-  const key = tree ? 'grampsjs_settings_tree' : 'grampsjs_settings'
-  const settingString = localStorage.getItem(key)
-  const parsedSettings = JSON.parse(settingString) || {}
-  const treeId = getTreeId() || 'unknown'
-  const existingSettings = tree ? parsedSettings?.[treeId] : parsedSettings
-  const finalSettings = {...existingSettings, ...settings}
-  const data = tree
-    ? {...parsedSettings, [treeId]: finalSettings}
-    : finalSettings
-  localStorage.setItem(key, JSON.stringify(data))
-  fireEvent(window, 'settings:changed')
 }
 
 export function getMapViewport() {

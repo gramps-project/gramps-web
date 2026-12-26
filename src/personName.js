@@ -3,7 +3,20 @@
 // A person's name comes from the name parts of their profile, which the
 // backend fills in, or else from the primary name of the person object.
 
+import {getSettings} from './settings.js'
+
 const MISSING = '…'
+
+// Whether the backend's formatted name should be used: the profile's
+// `name_display` is formatted with the format the user chose, or with the
+// tree's own format when no format is chosen, in which case the name parts
+// are shown as before. A caller that asks for its own name order (charts)
+// gets the parts.
+function usesDisplayName(options) {
+  return (
+    Boolean(getSettings().nameFormat) && !('surnameFirst' in (options ?? {}))
+  )
+}
 
 // The surnames of a Gramps name, each with its prefix and connector
 function surnameText(name) {
@@ -47,7 +60,7 @@ export function nameText(name, options) {
 
 // The name of a person profile: the backend's formatted name if present
 export function personProfileName(profile, options) {
-  if (profile?.name_display) {
+  if (profile?.name_display && usesDisplayName(options)) {
     return profile.name_display
   }
   return formatParts(

@@ -1,4 +1,5 @@
-import {describe, it, expect} from 'vitest'
+import {describe, it, expect, beforeEach, afterEach} from 'vitest'
+import {updateSettings} from '../../src/api.js'
 import {GrampsjsViewPeople} from '../../src/views/GrampsjsViewPeople.js'
 
 const view = {appState: {i18n: {lang: 'en'}}}
@@ -9,6 +10,14 @@ const row = profile =>
   })
 
 describe('People list name', () => {
+  beforeEach(() => {
+    updateSettings({nameFormat: '%m %f %y'}, true)
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
   it('shows the formatted name from the profile', () => {
     expect(
       row({
@@ -23,5 +32,32 @@ describe('People list name', () => {
     expect(row({name_given: 'John', name_surname: 'Smith'}).name).toBe(
       'John Smith'
     )
+  })
+})
+
+describe('People list columns', () => {
+  const visibleKeys = (savedColumns, permissions = {}) => {
+    const view = new GrampsjsViewPeople()
+    view.appState = {settings: {columns: {people: savedColumns}}, permissions}
+    return view._visibleColumns.map(col => col.key)
+  }
+
+  it('shows the default columns without a saved set', () => {
+    expect(visibleKeys(undefined)).toEqual([
+      'grampsId',
+      'name',
+      'birth',
+      'death',
+      'tags',
+      'change',
+    ])
+  })
+
+  it('keeps the name column of a column set saved before the rename', () => {
+    expect(visibleKeys(['grampsId', 'surname', 'given', 'birth'])).toEqual([
+      'grampsId',
+      'name',
+      'birth',
+    ])
   })
 })

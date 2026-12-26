@@ -21,13 +21,25 @@ describe('isValidNameFormat', () => {
 })
 
 describe('supportsNameFormat', () => {
-  it('matches the endpoints that return formatted names', () => {
+  it('matches the people, families and events endpoints', () => {
     expect(supportsNameFormat('/api/people/?profile=self')).toBe(true)
     expect(supportsNameFormat('/api/people/abc123?profile=all')).toBe(true)
     expect(supportsNameFormat('/api/families/')).toBe(true)
-    expect(supportsNameFormat('/api/search/?query=foo')).toBe(true)
-    expect(supportsNameFormat('/api/timeline/?profile=all')).toBe(true)
+    expect(supportsNameFormat('/api/families/abc123?profile=all')).toBe(true)
     expect(supportsNameFormat('/api/events/?profile=self')).toBe(true)
+    expect(supportsNameFormat('/api/events/abc123')).toBe(true)
+  })
+
+  it('does not match endpoints that reject or ignore the parameter', () => {
+    expect(supportsNameFormat('/api/search/?query=foo')).toBe(false)
+    expect(supportsNameFormat('/api/timeline/?profile=all')).toBe(false)
+    expect(supportsNameFormat('/api/anniversaries/')).toBe(false)
+  })
+
+  it('does not match sub-resources of the object endpoints', () => {
+    expect(supportsNameFormat('/api/people/abc123/dna/matches')).toBe(false)
+    expect(supportsNameFormat('/api/people/abc123/alive/dates')).toBe(false)
+    expect(supportsNameFormat('/api/people/abc123/timeline')).toBe(false)
   })
 
   it('does not match unrelated endpoints or lookalike prefixes', () => {
@@ -58,6 +70,12 @@ describe('addNameFormat', () => {
 
   it('leaves other endpoints and empty formats untouched', () => {
     expect(addNameFormat('/api/media/', '%f %l')).toBe('/api/media/')
+    expect(addNameFormat('/api/search/?query=foo', '%f %l')).toBe(
+      '/api/search/?query=foo'
+    )
+    expect(addNameFormat('/api/people/abc/dna/matches', '%f %l')).toBe(
+      '/api/people/abc/dna/matches'
+    )
     expect(addNameFormat('/api/people/', '')).toBe('/api/people/')
   })
 })
