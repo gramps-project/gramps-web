@@ -117,6 +117,7 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
     this.dialogTitle = ''
     this.hasAdd = true
     this.hasShare = false
+    this.shareTitle = ''
     this.hasEdit = false
     this.hasReorder = false
     // the property of the edited object holding the list, for reordering
@@ -217,7 +218,7 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
         ? this._renderActionBtn(
             'share',
             mdiLinkPlus,
-            this._('Add existing'),
+            this._(this.shareTitle),
             this._handleShare
           )
         : ''}

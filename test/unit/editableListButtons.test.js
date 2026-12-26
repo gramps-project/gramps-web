@@ -1,10 +1,13 @@
 import {describe, it, expect, afterEach} from 'vitest'
 import '../../src/components/GrampsjsChildren.js'
+import '../../src/components/GrampsjsEvents.js'
+import '../../src/components/GrampsjsPlaceRefs.js'
+import '../../src/components/GrampsjsSourceCitations.js'
 
 const mounted = []
 
-async function mount(props) {
-  const el = document.createElement('grampsjs-children')
+async function mount(props, tag = 'grampsjs-children') {
+  const el = document.createElement(tag)
   Object.assign(el, {
     appState: {i18n: {lang: 'en', strings: {}}},
     edit: true,
@@ -25,7 +28,7 @@ const tooltips = el => [...el.shadowRoot.querySelectorAll('grampsjs-tooltip')]
 
 describe('editable list buttons', () => {
   const labels = [
-    'Add existing',
+    'Add existing child to family',
     'Add',
     'Edit',
     'Move Up',
@@ -37,6 +40,16 @@ describe('editable list buttons', () => {
     const el = await mount()
     expect(buttons(el).map(b => b.getAttribute('aria-label'))).toEqual(labels)
     expect(tooltips(el).map(t => t.content)).toEqual(labels)
+  })
+
+  it.each([
+    ['grampsjs-events', 'Share an existing event'],
+    ['grampsjs-place-refs', 'Link to enclosing place'],
+    ['grampsjs-source-citations', 'Select an existing citation'],
+  ])('name what %s adds', async (tag, label) => {
+    const el = await mount({hasShare: true}, tag)
+    expect(buttons(el)[0].getAttribute('aria-label')).toBe(label)
+    expect(tooltips(el)[0].content).toBe(label)
   })
 
   it('have the tooltip on an element that is never disabled', async () => {
