@@ -8,6 +8,9 @@ import {
   mdiViewGrid,
   mdiSortAscending,
   mdiSortDescending,
+  mdiFormatListGroup,
+  mdiCheck,
+  mdiChevronRight,
 } from '@mdi/js'
 import {GrampsjsViewObjectsBase} from './GrampsjsViewObjectsBase.js'
 import {
@@ -26,12 +29,22 @@ import {
   yearsFilter,
 } from '../filterDefinitions.js'
 import {renderPrivacyIcon} from '../objectRender.js'
+import {
+  MEDIA_GROUPINGS,
+  NO_GROUPING,
+  REST_KEY,
+  groupDataRequests,
+  groupMedia,
+} from '../mediaGrouping.js'
 import '../components/GrampsjsIcon.js'
+import '../components/GrampsjsMediaFolders.js'
 import '../components/GrampsjsTooltip.js'
 import '../components/GrampsjsTagChips.js'
 import './GrampsjsViewMediaLightbox.js'
 import '@material/web/select/filled-select'
 import '@material/web/select/select-option'
+import '@material/web/menu/menu.js'
+import '@material/web/menu/menu-item.js'
 import '@material/web/iconbutton/icon-button.js'
 import '@material/web/checkbox/checkbox.js'
 
@@ -211,6 +224,60 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
         .tags-row {
           margin-top: 4px;
         }
+
+        /* Folders */
+
+        .group-control {
+          position: relative;
+        }
+
+        .group-control md-menu {
+          min-width: 180px;
+        }
+
+        .breadcrumb {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 4px;
+          margin-top: 20px;
+          font-weight: 500;
+        }
+
+        .folder-media .gallery {
+          grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+          gap: 16px 12px;
+          margin-top: 16px;
+        }
+
+        .captioned {
+          min-width: 0;
+        }
+
+        .caption,
+        .caption-detail {
+          display: -webkit-box;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2;
+          overflow: hidden;
+          overflow-wrap: anywhere;
+          margin-top: 4px;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 1.3;
+        }
+
+        .caption-detail {
+          margin-top: 2px;
+          font-size: 12px;
+          font-weight: 400;
+          color: var(--grampsjs-text-secondary-color);
+        }
+
+        .group-loading {
+          margin-top: 24px;
+          color: var(--grampsjs-text-secondary-color);
+        }
       `,
     ]
   }
@@ -218,6 +285,13 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
   static get properties() {
     return {
       _lightboxIndex: {type: Number},
+      // what the media are grouped by, a key of MEDIA_GROUPINGS
+      _groupBy: {type: String},
+      // key of the open folder, '' when the folders are listed
+      _folderKey: {type: String},
+      // the objects the grouping needs besides the media, by request name
+      _groupData: {attribute: false},
+      _groupError: {type: Boolean},
     }
   }
 
@@ -235,12 +309,99 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
       {name: 'Last changed', key: 'change', sortKey: 'change'},
     ]
     this._objectsName = 'media'
+    this._groupBy = NO_GROUPING
+    this._folderKey = ''
+    this._groupData = {}
+    this._groupError = false
+    // identifies the group data of one state of the database and language
+    this._groupDataId = {}
+    this._groupDataLang = ''
+    // page of the list of folders, to return to from a folder
+    this._foldersPage = 1
+    this._foldersCache = null
+  }
+
+  get _isGrouped() {
+    return !!this._groupBy && this._groupBy !== NO_GROUPING
+  }
+
+  // Whether the folders are listed rather than media
+  get _showsFolders() {
+    return this._isGrouped && !this._folderKey
   }
 
   get _fetchUrl() {
     return `/api/media/?locale=${
       this.appState.i18n.lang || 'en'
-    }&profile=self&keys=gramps_id,mime,desc,change,handle,private,checksum,profile,extended&extend=tag_list`
+    }&profile=self&keys=gramps_id,mime,desc,change,handle,private,checksum,profile,extended${
+      this._isGrouped ? ',date,backlinks&backlinks=true' : ''
+    }&extend=tag_list`
+  }
+
+  // Grouping needs all media, the folders are paged here
+  get _fullUrl() {
+    return this._isGrouped
+      ? `${this._fetchUrl}&sort=${this._sort}${this._filterQuery}`
+      : super._fullUrl
+  }
+
+  // The folders, or null until the data for them has loaded
+  get _folders() {
+    const names = Object.keys(groupDataRequests(this._groupBy, 'en'))
+    const rows = this._rawData
+    if (
+      names.some(name => !(name in this._groupData)) ||
+      // still the rows of the plain list
+      (rows.length > 0 ? !rows[0].backlinks : this.loading)
+    ) {
+      return null
+    }
+    const inputs = [this._groupBy, rows, this._groupData]
+    if (!inputs.every((input, i) => input === this._foldersCache?.inputs[i])) {
+      this._foldersCache = {inputs, folders: groupMedia(...inputs)}
+    }
+    return this._foldersCache.folders
+  }
+
+  get _folder() {
+    return this._folders?.find(folder => folder.key === this._folderKey)
+  }
+
+  // The part of a list that is on the current page
+  _pageOf(list) {
+    const start = (this._page - 1) * this._pageSize
+    return list.slice(start, start + this._pageSize)
+  }
+
+  get _folderItems() {
+    return this._pageOf(this._folder?.items ?? [])
+  }
+
+  get _pageRows() {
+    if (this._isGrouped) {
+      return this._folderItems.map(item => item.media)
+    }
+    // all media while the plain list loads after grouping
+    return this._rawData.slice(0, this._pageSize)
+  }
+
+  get _matchCount() {
+    return this._isGrouped ? this._folder?.items.length ?? 0 : super._matchCount
+  }
+
+  get _lastPage() {
+    return this._isGrouped
+      ? Math.ceil(this._matchCount / this._pageSize)
+      : this._pages
+  }
+
+  async _selectAllMatching() {
+    if (!this._isGrouped) {
+      await super._selectAllMatching()
+      return
+    }
+    this._allMatchingRows = this._folder.items.map(item => item.media)
+    this._selectedHandles = this._allMatchingRows.map(row => row.handle)
   }
 
   // eslint-disable-next-line class-methods-use-this
@@ -259,6 +420,8 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
       ${this._selectionMode ? this._renderBatchToolbar() : ''}
       ${this._showGetStarted
         ? this._renderGetStarted()
+        : this._isGrouped
+        ? this._renderGrouped()
         : html`${this._galleryView
             ? this.renderAltView()
             : this._renderMediaList()}
@@ -269,17 +432,21 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
         @lightbox:left="${this._handleLightboxLeft}"
         @lightbox:right="${this._handleLightboxRight}"
         @rect:clicked="${this._handleRectClick}"
-        handle="${this._rawData[this._lightboxIndex]?.handle}"
+        handle="${this._pageRows[this._lightboxIndex]?.handle}"
         ?hideLeftArrow="${this._lightboxIndex === 0 && this._page <= 1}"
-        ?hideRightArrow="${this._lightboxIndex >= this._rawData.length - 1 &&
-        this._page >= this._pages}"
+        ?hideRightArrow="${this._lightboxIndex >= this._pageRows.length - 1 &&
+        this._page >= this._lastPage}"
         .appState="${this.appState}"
       ></grampsjs-view-media-lightbox>
     `
   }
 
   _renderToolbarTrailing() {
+    if (this._showsFolders) {
+      return this._renderGroupControl()
+    }
     return html`
+      ${this._renderGroupControl()}
       <div slot="trailing" class="sort-control">
         ${this._renderSortControl()}
       </div>
@@ -308,13 +475,12 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
   }
 
   _renderSelectPage() {
-    const selected = this._rawData.filter(row =>
-      this._isSelected(row.handle)
-    ).length
+    const rows = this._pageRows
+    const selected = rows.filter(row => this._isSelected(row.handle)).length
     return html`
       <md-checkbox
-        ?checked="${selected === this._rawData.length && selected > 0}"
-        ?indeterminate="${selected > 0 && selected < this._rawData.length}"
+        ?checked="${selected === rows.length && selected > 0}"
+        ?indeterminate="${selected > 0 && selected < rows.length}"
         @change="${this._handleSelectPage}"
         aria-label="${this._('_Select All')}"
       ></md-checkbox>
@@ -326,7 +492,7 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
   }
 
   _selectedIndices() {
-    return this._rawData
+    return this._pageRows
       .map((row, i) => (this._isSelected(row.handle) ? i : -1))
       .filter(i => i >= 0)
   }
@@ -343,16 +509,17 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
   }
 
   _handleSelectPage() {
-    const allSelected = this._selectedIndices().length === this._rawData.length
+    const rows = this._pageRows
+    const allSelected = this._selectedIndices().length === rows.length
     this._handleSelectionChanged({
-      detail: {indices: allSelected ? [] : this._rawData.map((_, i) => i)},
+      detail: {indices: allSelected ? [] : rows.map((_, i) => i)},
     })
   }
 
   renderAltView() {
     return html`
       <div class="gallery">
-        ${this._rawData.map((row, i) => this._renderTile(row, i))}
+        ${this._pageRows.map((row, i) => this._renderTile(row, i))}
       </div>
     `
   }
@@ -360,12 +527,12 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
   _renderMediaList() {
     return html`
       <div class="media-list">
-        ${this._rawData.map((row, i) => this._renderMediaListItem(row, i))}
+        ${this._pageRows.map((row, i) => this._renderMediaListItem(row, i))}
       </div>
     `
   }
 
-  _renderMediaListItem(row, index) {
+  _renderMediaListItem(row, index, {caption, detail} = {}) {
     if (!row) {
       return ''
     }
@@ -403,7 +570,10 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
             <span>${row.desc || row.gramps_id}</span>
             ${renderPrivacyIcon(row.private, this.appState, {inline: false})}
           </div>
-          ${row.profile?.date
+          ${[caption, detail]
+            .filter(text => text && text !== row.desc)
+            .map(text => html`<div class="media-list-meta">${text}</div>`)}
+          ${row.profile?.date && row.profile.date !== detail
             ? html`<div class="media-list-meta">${row.profile.date}</div>`
             : ''}
           <div class="media-list-meta">${row.gramps_id}</div>
@@ -524,18 +694,28 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
     if (this._lightboxIndex > 0) {
       this._lightboxIndex -= 1
     } else if (this._page > 1) {
-      this._lightboxPending = 'last'
       this._page -= 1
+      this._showOnNewPage('last')
     }
   }
 
   _handleLightboxRight(e) {
     if (e.detail?.id !== 'gallery-lightbox' || this._lightboxPending) return
-    if (this._lightboxIndex < this._rawData.length - 1) {
+    if (this._lightboxIndex < this._pageRows.length - 1) {
       this._lightboxIndex += 1
-    } else if (this._page < this._pages) {
-      this._lightboxPending = 'first'
+    } else if (this._page < this._lastPage) {
       this._page += 1
+      this._showOnNewPage('first')
+    }
+  }
+
+  // Shows the first or last media of the page in the lightbox, once the page
+  // has loaded. The pages of a folder are there already.
+  _showOnNewPage(position) {
+    if (this._isGrouped) {
+      this._lightboxIndex = position === 'first' ? 0 : this._pageRows.length - 1
+    } else {
+      this._lightboxPending = position
     }
   }
 
@@ -543,16 +723,237 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
   // lightbox never receives the handle at the previous index
   willUpdate(changed) {
     super.willUpdate(changed)
+    this._updateLocation()
     // the adjacent page has loaded, or failed to load
     if (this._lightboxPending && changed.has('loading') && !this.loading) {
       this._lightboxIndex =
-        this._lightboxPending === 'first' ? 0 : this._rawData.length - 1
+        this._lightboxPending === 'first' ? 0 : this._pageRows.length - 1
       this._lightboxPending = null
     }
   }
 
   _handleRectClick(e) {
     fireEvent(this, 'nav', {path: e.detail.target})
+  }
+
+  // Takes the grouping and the open folder from the path, such as
+  // `medialist/source/<handle>`. Without them, the grouping is a setting.
+  _updateLocation() {
+    const {path, settings} = this.appState ?? {}
+    // the path of another page while this view is hidden
+    if (path?.page !== 'medialist') {
+      return
+    }
+    const [fromPath, saved] = [path.pageId, settings?.mediaGroupBy].map(key =>
+      Object.hasOwn(MEDIA_GROUPINGS, key ?? '') ? key : ''
+    )
+    const groupBy = fromPath || saved || NO_GROUPING
+    const folderKey = fromPath && groupBy !== NO_GROUPING ? path.pageId2 : ''
+    if (groupBy === this._groupBy && folderKey === this._folderKey) {
+      return
+    }
+    const sameGrouping = groupBy === this._groupBy
+    if (this._showsFolders) {
+      this._foldersPage = this._page
+    }
+    this._page = sameGrouping && !folderKey ? this._foldersPage : 1
+    this._groupBy = groupBy
+    this._folderKey = folderKey
+    this._lightboxIndex = 0
+    this._selectionMode = false
+    this._clearSelection()
+  }
+
+  updated(changed) {
+    super.updated(changed)
+    if (changed.has('_groupBy')) {
+      this._loadGroupData()
+    }
+  }
+
+  _fetchData() {
+    super._fetchData()
+    this._loadGroupData()
+  }
+
+  handleUpdateStaleData() {
+    this._resetGroupData()
+    super.handleUpdateStaleData()
+  }
+
+  _resetGroupData() {
+    this._groupData = {}
+    this._groupDataId = {}
+  }
+
+  // Fetches the objects the grouping needs. They are kept until the database
+  // or the language changes.
+  _loadGroupData() {
+    const lang = this.appState.i18n.lang || 'en'
+    if (lang !== this._groupDataLang) {
+      this._groupDataLang = lang
+      this._resetGroupData()
+    }
+    this._groupError = false
+    const id = this._groupDataId
+    Object.entries(groupDataRequests(this._groupBy, lang))
+      .filter(([name]) => !(name in id))
+      .forEach(async ([name, url]) => {
+        id[name] = 'requested'
+        const data = await this.appState.apiGet(url)
+        if (id !== this._groupDataId) {
+          return
+        }
+        if ('data' in data) {
+          this._groupData = {...this._groupData, [name]: data.data}
+        } else {
+          delete id[name]
+          this._groupError = true
+          fireEvent(this, 'grampsjs:error', {message: data.error})
+        }
+      })
+  }
+
+  _setGroupBy(groupBy) {
+    this.appState.updateSettings({mediaGroupBy: groupBy})
+    if (this.appState.path.pageId) {
+      fireEvent(this, 'nav', {path: 'medialist'})
+    }
+  }
+
+  _renderGroupControl() {
+    return html`
+      <div slot="trailing" class="group-control">
+        <md-icon-button
+          id="btn-group"
+          aria-label="${this._('Group by')}"
+          @click="${() => {
+            const menu = this.renderRoot.getElementById('group-menu')
+            menu.open = !menu.open
+          }}"
+        >
+          <grampsjs-icon
+            path="${mdiFormatListGroup}"
+            height="24"
+            color="${this._isGrouped
+              ? 'var(--grampsjs-color-icon-selected)'
+              : 'var(--grampsjs-color-icon-default)'}"
+          ></grampsjs-icon>
+        </md-icon-button>
+        <grampsjs-tooltip for="btn-group" .appState="${this.appState}"
+          >${this._('Group by')}</grampsjs-tooltip
+        >
+        <md-menu id="group-menu" anchor="btn-group" positioning="fixed">
+          ${Object.entries(MEDIA_GROUPINGS).map(
+            ([key, {label}]) => html`
+              <md-menu-item @click="${() => this._setGroupBy(key)}">
+                <div slot="headline">${this._(label)}</div>
+                ${key === this._groupBy
+                  ? html`<grampsjs-icon
+                      slot="end"
+                      path="${mdiCheck}"
+                      color="var(--md-sys-color-primary)"
+                      height="20"
+                      width="20"
+                    ></grampsjs-icon>`
+                  : ''}
+              </md-menu-item>
+            `
+          )}
+        </md-menu>
+      </div>
+    `
+  }
+
+  // the folders are not objects that can be selected
+  _renderSelectButton() {
+    return this._showsFolders ? '' : super._renderSelectButton()
+  }
+
+  _folderTitle({key, title}) {
+    return key === REST_KEY ? this._(title) : title
+  }
+
+  _renderGrouped() {
+    const folders = this._folders
+    if (!folders) {
+      return this.error || this._groupError
+        ? ''
+        : html`<div class="group-loading" role="status">
+            ${this._('Loading items...')}
+          </div>`
+    }
+    return this._folderKey ? this._renderFolder() : this._renderFolders(folders)
+  }
+
+  _renderFolders(folders) {
+    return html`
+      <grampsjs-media-folders
+        .appState="${this.appState}"
+        .folders="${this._pageOf(folders).map(folder => ({
+          title: this._folderTitle(folder),
+          href: `/medialist/${this._groupBy}/${folder.key}`,
+          count: folder.items.length,
+          cover: folder.cover,
+        }))}"
+      ></grampsjs-media-folders>
+      ${this._renderPages(folders.length)}
+    `
+  }
+
+  _renderFolder() {
+    const folder = this._folder
+    const {label} = MEDIA_GROUPINGS[this._groupBy]
+    const items = this._folderItems
+    return html`
+      <nav class="breadcrumb">
+        <a href="/medialist/${this._groupBy}">${this._(label)}</a>
+        <grampsjs-icon
+          path="${mdiChevronRight}"
+          height="18"
+          width="18"
+        ></grampsjs-icon>
+        <span aria-current="page"
+          >${folder ? this._folderTitle(folder) : ''}</span
+        >
+      </nav>
+      <div class="folder-media">
+        ${this._galleryView
+          ? html`<div class="gallery">
+              ${items.map(
+                ({media, caption, detail}, i) => html`<div class="captioned">
+                  ${this._renderTile(media, i)}
+                  <div class="caption">${caption}</div>
+                  <div class="caption-detail">${detail}</div>
+                </div>`
+              )}
+            </div>`
+          : html`<div class="media-list">
+              ${items.map((item, i) =>
+                this._renderMediaListItem(item.media, i, item)
+              )}
+            </div>`}
+      </div>
+      ${this._renderPages(this._matchCount)}
+    `
+  }
+
+  _renderPages(total) {
+    return html`
+      <grampsjs-pagination
+        page="${this._page}"
+        pages="${Math.ceil(total / this._pageSize)}"
+        total="${total}"
+        pageSize="${this._pageSize}"
+        @page:changed="${this._handleFolderPageChanged}"
+        .appState="${this.appState}"
+      ></grampsjs-pagination>
+    `
+  }
+
+  _handleFolderPageChanged(e) {
+    this._clearSelection()
+    this._handlePageChanged(e)
   }
 
   // the view mode is a setting of the browser, shared by all trees
