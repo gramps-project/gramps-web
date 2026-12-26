@@ -6,6 +6,7 @@ import '@material/web/textfield/filled-text-field.js'
 
 import {sharedStyles} from '../SharedStyles.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
+import './GrampsjsFormSelectObjectList.js'
 import {
   fireEvent,
   reportSelectItemLabel,
@@ -70,6 +71,11 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
           min-width: 0;
         }
 
+        .people {
+          /* first line level with the button, below the margin of the picker */
+          margin-top: -8px;
+        }
+
         md-switch {
           --md-switch-track-height: 22px;
           --md-switch-track-width: 38px;
@@ -101,6 +107,8 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
       optionsDict: {type: Array},
       optionsHelp: {type: Array},
       optionsLabels: {type: Object},
+      // the Gramps option class of each option; not sent by older backends
+      optionsTypes: {type: Object},
       // translations of the option labels, help texts and choices, by original
       strings: {type: Object},
       _options: {type: Object},
@@ -113,6 +121,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     this.optionsDict = []
     this.optionsHelp = []
     this.optionsLabels = {}
+    this.optionsTypes = {}
     this.strings = {}
     this._options = {}
   }
@@ -157,6 +166,9 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
   }
 
   _optionType(key) {
+    if (this.optionsTypes?.[key] === 'PersonListOption') {
+      return 'people'
+    }
     const choices = this.optionsHelp[key]?.[2]
     if (!Array.isArray(choices)) {
       return 'string'
@@ -241,6 +253,9 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     if (type === 'select') {
       return this._renderArrayOption(key)
     }
+    if (type === 'people') {
+      return this._renderPeopleOption(key)
+    }
     return this._renderStringOption(key)
   }
 
@@ -271,6 +286,24 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
             )}
           </md-filled-select>
         </span>
+      </div>
+    `
+  }
+
+  _renderPeopleOption(key) {
+    return html`
+      <div class="option">
+        <span class="label">${this._label(key)}</span>
+        <div class="form people">
+          <grampsjs-form-select-object-list
+            multiple
+            id="${key}"
+            objectType="person"
+            .appState="${this.appState}"
+            @select-object:changed="${this._handlePeople}"
+            @object-list:changed="${this._handlePeople}"
+          ></grampsjs-form-select-object-list>
+        </div>
       </div>
     `
   }
@@ -320,6 +353,18 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     this._options = {
       ...this._options,
       [e.target.id]: e.target.value,
+    }
+    fireEvent(this, 'report-options:changed', this._options)
+  }
+
+  // Gramps expects the IDs separated by spaces.
+  _handlePeople(e) {
+    this._options = {
+      ...this._options,
+      [e.currentTarget.id]: e.detail.objects
+        .map(obj => obj.object?.gramps_id)
+        .filter(Boolean)
+        .join(' '),
     }
     fireEvent(this, 'report-options:changed', this._options)
   }

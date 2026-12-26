@@ -86,6 +86,7 @@ export class GrampsjsViewReport extends GrampsjsView {
         .optionsDict="${this.data.options_dict}"
         .optionsHelp="${this.data.options_help}"
         .optionsLabels="${this.data.options_labels ?? {}}"
+        .optionsTypes="${this.data.options_types ?? {}}"
         .strings="${this._strings}"
         @report-options:changed="${this._handleOptionsChanged}"
         .appState="${this.appState}"
