@@ -90,6 +90,17 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         .controls {
           margin: 0.7em 0;
         }
+
+        .description {
+          cursor: text;
+          border-radius: 8px;
+          margin: 0 -8px;
+          padding: 0 8px;
+        }
+
+        .description:hover {
+          background-color: var(--grampsjs-body-font-color-5);
+        }
       `,
     ]
   }
@@ -386,13 +397,36 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
             </div>
           `
         : ''}
-      ${note && !this._editingNote
-        ? html`<grampsjs-connected-note
-            handle="${note.handle}"
-            .appState="${this.appState}"
-          ></grampsjs-connected-note>`
-        : ''}
+      ${note && !this._editingNote ? this._renderNote(note) : ''}
     `
+  }
+
+  // For editors, clicking the description edits it, like the pencil in its
+  // heading, which does the same by keyboard
+  _renderNote(note) {
+    const connected = html`<grampsjs-connected-note
+      handle="${note.handle}"
+      .appState="${this.appState}"
+    ></grampsjs-connected-note>`
+    if (!this.canEdit) {
+      return connected
+    }
+    // eslint-disable-next-line lit-a11y/click-events-have-key-events
+    return html`<div class="description" @click="${this._handleNoteClick}">
+      ${connected}
+    </div>`
+  }
+
+  // Clicks on links and buttons, and selecting text, don't start editing
+  _handleNoteClick(e) {
+    const interactive = e
+      .composedPath()
+      .some(el => ['A', 'BUTTON', 'INPUT'].includes(el.tagName))
+    const selection = window.getSelection?.()
+    if (interactive || (selection && !selection.isCollapsed)) {
+      return
+    }
+    this._handleEditNote()
   }
 
   // media are added and removed right away, so editing ends with Done

@@ -203,6 +203,31 @@ describe('task page for editors', () => {
   })
 })
 
+describe('clicking the description', () => {
+  const note = {handle: 'n1', text: {string: 'Look in 1900'}}
+
+  it('starts editing it for editors', async () => {
+    const el = await mount(source({notes: [note]}))
+    $(el, '.description').click()
+    await el.updateComplete
+    expect($(el, '#task-note-editor')).not.toBeNull()
+  })
+
+  it('leaves links to the browser', async () => {
+    const el = await mount(source({notes: [note]}))
+    const link = document.createElement('a')
+    $(el, '.description').appendChild(link)
+    link.click()
+    await el.updateComplete
+    expect($(el, '#task-note-editor')).toBeNull()
+  })
+
+  it('does nothing for viewers', async () => {
+    const el = await mount(source({notes: [note]}), {canEdit: false})
+    expect($(el, '.description')).toBeNull()
+  })
+})
+
 describe('GrampsjsViewTask', () => {
   it('returns to the task list after deleting, and undo to the task', () => {
     const view = Object.create(GrampsjsViewTask.prototype)
