@@ -887,7 +887,9 @@ export class GrampsJs extends LitElement {
     this._homePersonMissing = false
     this.appState
       .apiGet(
-        `/api/people/?gramps_id=${grampsId}&profile=self&extend=media_list`
+        `/api/people/?gramps_id=${grampsId}&profile=self&extend=media_list&locale=${
+          this.appState.settings.lang || 'en'
+        }`
       )
       .then(data => {
         if (grampsId !== this._homePersonFetchingId) {
