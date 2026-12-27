@@ -558,5 +558,9 @@
   "Central Person": "Central Person",
   "Grandparents": "Grandparents",
   "Great-grandparents": "Great-grandparents",
-  "Ancestors, generation %s": "Ancestors, generation %s"
+  "Ancestors, generation %s": "Ancestors, generation %s",
+  "Name display format": "Name display format",
+  "Custom format": "Custom format",
+  "Format string": "Format string",
+  "Invalid name format": "Invalid name format"
 }

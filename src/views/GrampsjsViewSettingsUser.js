@@ -31,6 +31,7 @@ import {
 } from '../api.js'
 import {fireEvent} from '../util.js'
 import {personName} from '../personName.js'
+import {BUILTIN_NAME_FORMATS, isValidNameFormat} from '../nameFormat.js'
 import {fetchLinkedPeople} from '../userPersonLink.js'
 import {applyScheme, DEFAULT_PRIMARY, DEFAULT_SECONDARY} from '../theme.js'
 import {DEFAULT_TREE_VIEW, TREE_VIEWS} from '../treeDefaults.js'
@@ -39,6 +40,8 @@ import {
   SYMBOL_SET_OPTIONS,
   getSymbolSetLabel,
 } from '../symbols.js'
+
+const CUSTOM_NAME_FORMAT = '__custom__'
 
 export class GrampsjsViewSettingsUser extends GrampsjsView {
   static get styles() {
@@ -69,6 +72,10 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
           width: 100%;
         }
 
+        .tree-preferences md-filled-text-field {
+          width: 100%;
+        }
+
         .profile-field {
           display: flex;
           align-items: end;
@@ -91,6 +98,8 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
       _tokenCopied: {type: Boolean},
       _localAuthDisabled: {type: Boolean},
       _hasLinkedAccount: {type: Boolean},
+      _nameFormats: {type: Array},
+      _customNameFormat: {type: Boolean},
     }
   }
 
@@ -103,6 +112,8 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
     this._tokenCopied = false
     this._localAuthDisabled = false
     this._hasLinkedAccount = false
+    this._nameFormats = []
+    this._customNameFormat = false
   }
 
   renderContent() {
@@ -243,6 +254,19 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
       }
       this.renderRoot.querySelector('grampsjs-access-tokens')?.refresh()
       this.renderRoot.querySelector('grampsjs-oidc-accounts')?.refresh()
+      if (this._nameFormats.length === 0) {
+        this._fetchNameFormats()
+      }
+    }
+  }
+
+  async _fetchNameFormats() {
+    if (typeof this.appState?.apiGet !== 'function') {
+      return
+    }
+    const data = await this.appState.apiGet('/api/name-formats/')
+    if ('data' in data && Array.isArray(data.data)) {
+      this._nameFormats = data.data
     }
   }
 
@@ -347,8 +371,107 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
             `
           )}
         </md-filled-select>
+        ${this.renderNameFormatSelect()} ${this.renderCustomNameFormatField()}
       </div>
     `
+  }
+
+  // The formats offered in the select: the tree's own formats first, then
+  // Gramps' standard ones, without duplicates. Only the tree's formats are
+  // returned by /api/name-formats/, and a tree usually has none of its own.
+  _nameFormatOptions() {
+    const seen = new Set()
+    return [...this._nameFormats, ...BUILTIN_NAME_FORMATS]
+      .filter(format => format && isValidNameFormat(format.format))
+      .filter(format => {
+        if (seen.has(format.format)) {
+          return false
+        }
+        seen.add(format.format)
+        return true
+      })
+  }
+
+  renderNameFormatSelect() {
+    const current = this.appState.settings.nameFormat || ''
+    const predefined = this._nameFormatOptions()
+    const isPredefined = predefined.some(f => f.format === current)
+    const isCustom = this._customNameFormat || (current !== '' && !isPredefined)
+    const value = isCustom ? CUSTOM_NAME_FORMAT : current
+    return html`
+      <md-filled-select
+        id="name-format"
+        label="${this._('Name display format')}"
+        @change="${this._handleNameFormatSelected}"
+      >
+        <md-select-option value="" ?selected=${value === ''}>
+          ${this._('Default')}
+        </md-select-option>
+        ${predefined.map(
+          format => html`
+            <md-select-option
+              value="${format.format}"
+              ?selected=${value === format.format}
+            >
+              ${this._(format.name)}
+            </md-select-option>
+          `
+        )}
+        <md-select-option
+          value="${CUSTOM_NAME_FORMAT}"
+          ?selected=${value === CUSTOM_NAME_FORMAT}
+        >
+          ${this._('Custom format')}
+        </md-select-option>
+      </md-filled-select>
+    `
+  }
+
+  renderCustomNameFormatField() {
+    const current = this.appState.settings.nameFormat || ''
+    const isPredefined = this._nameFormatOptions().some(
+      f => f.format === current
+    )
+    if (!this._customNameFormat && (current === '' || isPredefined)) {
+      return ''
+    }
+    return html`
+      <md-filled-text-field
+        id="name-format-custom"
+        label="${this._('Format string')}"
+        value="${current}"
+        placeholder="%f %l"
+        @change="${this._handleNameFormatCustom}"
+      ></md-filled-text-field>
+    `
+  }
+
+  _handleNameFormatSelected(event) {
+    const value = event.target.value
+    if (value === CUSTOM_NAME_FORMAT) {
+      this._customNameFormat = true
+      return
+    }
+    this._customNameFormat = false
+    if (value && !isValidNameFormat(value)) {
+      fireEvent(this, 'grampsjs:error', {
+        message: this._('Invalid name format'),
+      })
+      return
+    }
+    this.appState.updateSettings({nameFormat: value}, true)
+  }
+
+  _handleNameFormatCustom(event) {
+    const value = (event.target.value || '').trim()
+    if (!isValidNameFormat(value)) {
+      fireEvent(this, 'grampsjs:error', {
+        message: this._('Invalid name format'),
+      })
+      return
+    }
+    this._customNameFormat = true
+    this.appState.updateSettings({nameFormat: value}, true)
   }
 
   _treeViewLabel(view) {

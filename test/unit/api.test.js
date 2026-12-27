@@ -141,6 +141,46 @@ describe('apiGet conditional requests', () => {
   })
 })
 
+describe('apiGet name format', () => {
+  const mockAuth = {
+    getValidAccessToken: vi.fn().mockResolvedValue('test-token'),
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        status: 200,
+        ok: true,
+        json: () => Promise.resolve({}),
+        headers: {get: () => null},
+      })
+    )
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  it('adds the configured name_format to profile endpoints', async () => {
+    updateSettings({nameFormat: '%f %l'}, true)
+
+    await apiGet(mockAuth, '/api/people/?profile=self')
+
+    expect(fetch.mock.calls[0][0]).toContain('name_format=%25f+%25l')
+  })
+
+  it('does not add name_format to other endpoints', async () => {
+    updateSettings({nameFormat: '%f %l'}, true)
+
+    await apiGet(mockAuth, '/api/media/')
+
+    expect(fetch.mock.calls[0][0]).not.toContain('name_format')
+  })
+})
+
 describe('apiGetTokens error handling', () => {
   afterEach(() => {
     vi.unstubAllGlobals()

@@ -43,6 +43,13 @@ import {fetchAllTags} from '../tags.js'
 // Deleting or editing more objects than this runs in a background task
 const BACKGROUND_THRESHOLD = 10
 
+// Column keys that replaced older ones, so that a column set saved before the
+// rename still shows the column.
+const RENAMED_COLUMN_KEYS = {
+  surname: 'name',
+  given: 'name',
+}
+
 // Batch actions that open a dialog to edit the selected objects
 const EDIT_ACTIONS = ['addTag', 'removeTag', 'privacy']
 
@@ -270,9 +277,15 @@ export class GrampsjsViewObjectsBase extends GrampsjsStaleDataMixin(
     const columns = this._offeredColumns
     const saved = this.appState?.settings?.columns?.[this._objectsName]
     if (saved && Array.isArray(saved) && saved.length > 0) {
-      const filtered = saved
+      const keys = saved.map(key =>
+        columns.some(col => col.key === key)
+          ? key
+          : RENAMED_COLUMN_KEYS[key] ?? key
+      )
+      const filtered = keys
         .map(key => columns.find(col => col.key === key))
         .filter(Boolean)
+        .filter((col, index, arr) => arr.indexOf(col) === index)
       if (filtered.length > 0) return filtered
     }
     return columns.filter(col => col.defaultVisible !== false)
