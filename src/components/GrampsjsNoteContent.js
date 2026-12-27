@@ -1,5 +1,4 @@
 import {html, css, LitElement} from 'lit'
-import {classMap} from 'lit/directives/class-map.js'
 import {sharedStyles} from '../SharedStyles.js'
 import {mdiImage} from '@mdi/js'
 import {hasThumbnail, linkUrls, mediaIconPath} from '../util.js'
@@ -127,15 +126,10 @@ export class GrampsjsNoteContent extends LitElement {
           color: var(--grampsjs-note-color);
         }
 
+        /* one column, with lines short enough to read on wide screens */
         .note {
           font-weight: var(--grampsjs-font-weight-body);
-        }
-
-        .note.columns {
-          column-width: 30em;
-          column-gap: 2em;
-          orphans: 2;
-          widows: 2;
+          max-width: 45em;
         }
 
         a.inline-image,
@@ -208,7 +202,6 @@ export class GrampsjsNoteContent extends LitElement {
       grampsId: {type: String},
       content: {type: String},
       framed: {type: Boolean},
-      columns: {type: Boolean},
       inlineMedia: {type: Object},
     }
   }
@@ -216,17 +209,13 @@ export class GrampsjsNoteContent extends LitElement {
   constructor() {
     super()
     this.framed = false
-    this.columns = false
     this.inlineMedia = {}
   }
 
   render() {
     return html`
       <div class="note-container ${this.framed ? 'frame' : ''}">
-        <div
-          id="note-content"
-          class="${classMap({note: true, columns: this.columns})}"
-        ></div>
+        <div id="note-content" class="note"></div>
         <slot></slot>
       </div>
     `
@@ -235,7 +224,6 @@ export class GrampsjsNoteContent extends LitElement {
   updated() {
     const noteContent = this.shadowRoot.getElementById('note-content')
     noteContent.innerHTML = linkUrls(this.content)
-    this.columns = noteContent.textContent.length > 1000
     renderLists(noteContent)
     renderInlineImages(noteContent, this.inlineMedia)
     this._wireLinks(noteContent)
