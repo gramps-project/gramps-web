@@ -6,6 +6,7 @@ import {hasThumbnail, linkUrls, mediaIconPath} from '../util.js'
 import {getThumbnailUrl} from '../api.js'
 import {IMAGE_PLACEHOLDER} from '../inlineImages.js'
 import {listStyles, renderLists} from './noteLists.js'
+import {nextState, renderChecklists} from './noteChecklists.js'
 import './GrampsjsIcon.js'
 import './GrampsjsMediaPlayer.js'
 
@@ -183,6 +184,32 @@ export class GrampsjsNoteContent extends LitElement {
           opacity: 0.7;
         }
 
+        .check-box {
+          width: 1.05em;
+          height: 1.05em;
+          margin: 0 0.5em 0 0;
+          vertical-align: -0.12em;
+          accent-color: var(--md-sys-color-primary);
+          cursor: pointer;
+        }
+
+        .check-box:disabled {
+          cursor: default;
+        }
+
+        .check-line.done,
+        .check-line.cancelled {
+          color: var(--grampsjs-body-font-color-50);
+        }
+
+        .check-line.cancelled {
+          text-decoration: line-through;
+        }
+
+        li.check-item > .list-marker {
+          visibility: hidden;
+        }
+
         .note-container.frame {
           border-left: 3px solid var(--md-sys-color-outline-variant);
           padding: 4px 24px;
@@ -210,6 +237,9 @@ export class GrampsjsNoteContent extends LitElement {
       framed: {type: Boolean},
       columns: {type: Boolean},
       inlineMedia: {type: Object},
+      // clicking a checklist box fires `checklist:toggle` with the item's
+      // index and new state
+      checklistEditable: {type: Boolean},
     }
   }
 
@@ -218,6 +248,7 @@ export class GrampsjsNoteContent extends LitElement {
     this.framed = false
     this.columns = false
     this.inlineMedia = {}
+    this.checklistEditable = false
   }
 
   render() {
@@ -237,9 +268,35 @@ export class GrampsjsNoteContent extends LitElement {
     noteContent.innerHTML = linkUrls(this.content)
     this.columns = noteContent.textContent.length > 1000
     renderLists(noteContent)
+    renderChecklists(noteContent, {editable: this.checklistEditable})
     renderInlineImages(noteContent, this.inlineMedia)
     this._wireLinks(noteContent)
     this._styleHighlights(noteContent)
+  }
+
+  firstUpdated() {
+    this.shadowRoot
+      .getElementById('note-content')
+      .addEventListener('change', e => this._handleCheckChange(e))
+  }
+
+  _handleCheckChange(e) {
+    const box = e.target
+    if (!box.classList?.contains('check-box')) {
+      return
+    }
+    const state = nextState(box.dataset.state)
+    box.dataset.state = state
+    box.indeterminate = false
+    box.checked = state === 'done'
+    box.nextElementSibling.className = `check-line ${state}`
+    this.dispatchEvent(
+      new CustomEvent('checklist:toggle', {
+        bubbles: true,
+        composed: true,
+        detail: {index: Number(box.dataset.index), state},
+      })
+    )
   }
 
   // Render highlights from the backend HTML like the editor does, blended

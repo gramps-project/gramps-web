@@ -229,3 +229,40 @@ describe('renderInlineImages', () => {
     expect(caption.textContent).toBe('M0005')
   })
 })
+
+describe('note checklists', () => {
+  it('shows checklist lines with checkboxes that cannot be changed', async () => {
+    const el = document.createElement('grampsjs-note-content')
+    el.content = '<p>[ ] a<br />[x] b<br />plain</p>'
+    document.body.appendChild(el)
+    await el.updateComplete
+    const boxes = [...el.shadowRoot.querySelectorAll('.check-box')]
+    expect(boxes.map(box => [box.checked, box.disabled])).toEqual([
+      [false, true],
+      [true, true],
+    ])
+    expect(el.shadowRoot.textContent).not.toContain('[x]')
+    el.remove()
+  })
+
+  it('fires the new state of a clicked item', async () => {
+    const el = document.createElement('grampsjs-note-content')
+    el.content = '<p>[ ] a<br />[/] b<br />[x] c</p>'
+    el.checklistEditable = true
+    document.body.appendChild(el)
+    await el.updateComplete
+    const events = []
+    el.addEventListener('checklist:toggle', e => events.push(e.detail))
+    const boxes = [...el.shadowRoot.querySelectorAll('.check-box')]
+    for (const box of boxes) {
+      box.dispatchEvent(new Event('change', {bubbles: true}))
+    }
+    expect(events).toEqual([
+      {index: 0, state: 'done'},
+      {index: 1, state: 'done'},
+      {index: 2, state: 'open'},
+    ])
+    expect(boxes.map(box => box.checked)).toEqual([true, true, false])
+    el.remove()
+  })
+})

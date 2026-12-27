@@ -389,6 +389,7 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       ${note && !this._editingNote
         ? html`<grampsjs-connected-note
             handle="${note.handle}"
+            ?checklistEditable="${this.canEdit}"
             .appState="${this.appState}"
           ></grampsjs-connected-note>`
         : ''}
