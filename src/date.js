@@ -59,7 +59,7 @@ export function withDateFormat(endpoint, dateFormat, dbInfo) {
     /\/api\/(?:relations|filters)\//.test(endpoint) ||
     /\/(?:dna\/matches|ydna)(?:[/?]|$)/.test(endpoint)
   const supportedObjectEndpoint =
-    /^\/api\/(?:people|families|events|places|sources|citations|repositories|media|notes|tags)(?:\/|[?]|$)/.test(
+    /^\/api\/(?:people|families|events|places|sources|citations|repositories|media|notes|tags|search)(?:\/|[?]|$)/.test(
       endpoint
     )
   if (

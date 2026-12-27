@@ -140,9 +140,11 @@ describe('withDateFormat', () => {
       '/api/people/p1/dna/matches?locale=en',
       '/api/people/p1/ydna?locale=en',
       '/api/filters/people?locale=en',
-      '/api/search/?query=test&locale=en',
     ]) {
       expect(withDateFormat(endpoint, 3, dbInfo)).not.to.contain('date_format=')
     }
+    expect(
+      withDateFormat('/api/search/?query=test&locale=en', 3, dbInfo)
+    ).to.contain('date_format=3')
   })
 })
