@@ -14,6 +14,10 @@ vi.mock('../../src/components/GrampsjsEditor.js', stub('grampsjs-editor'))
 vi.mock('../../src/components/GrampsjsGallery.js', stub('grampsjs-gallery'))
 vi.mock('../../src/components/GrampsjsTags.js', stub('grampsjs-tags'))
 vi.mock(
+  '../../src/components/GrampsjsObjectRevisions.js',
+  stub('grampsjs-object-revisions')
+)
+vi.mock(
   '../../src/components/GrampsjsConnectedNote.js',
   stub('grampsjs-connected-note')
 )
@@ -200,6 +204,22 @@ describe('task page for editors', () => {
     $(el, '#btn-done-gallery').click()
     await el.updateComplete
     expect($(el, 'grampsjs-gallery')).toBeNull()
+  })
+})
+
+describe('task page revisions', () => {
+  it('lists the changes for users who may see private data', async () => {
+    const el = await mount(source(), {canEdit: false})
+    expect($(el, 'grampsjs-object-revisions')).toBeNull()
+    el.appState = {
+      ...el.appState,
+      permissions: {...el.appState.permissions, canViewPrivate: true},
+    }
+    await el.updateComplete
+    expect(headings(el)).toContain('Revisions')
+    const revisions = $(el, 'grampsjs-object-revisions')
+    expect(revisions.getAttribute('objclass')).toBe('Source')
+    expect(revisions.getAttribute('handle')).toBe('s1')
   })
 })
 
