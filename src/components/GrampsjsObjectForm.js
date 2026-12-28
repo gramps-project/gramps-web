@@ -66,6 +66,13 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
           margin-bottom: 0;
         }
 
+        /* The rows load after the dialog has opened and must not resize it */
+        grampsjs-form-select-object-list.ref {
+          display: block;
+          contain: inline-size;
+          contain-intrinsic-inline-size: 480px;
+        }
+
         md-dialog {
           max-width: 100vw;
           min-width: 50vw;
@@ -239,7 +246,7 @@ export class GrampsjsObjectForm extends GrampsjsAppStateMixin(LitElement) {
           object: {},
           handle,
         }))}"
-        class="edit"
+        class="edit ref"
       ></grampsjs-form-select-object-list>
     `
   }

@@ -62,6 +62,13 @@ class GrampsjsRefDetails extends GrampsjsAppStateMixin(LitElement) {
           margin-top: 24px;
           margin-bottom: 0;
         }
+
+        /* The rows load after the dialog has opened and must not resize it */
+        grampsjs-search-result-list {
+          display: block;
+          contain: inline-size;
+          contain-intrinsic-inline-size: 480px;
+        }
       `,
     ]
   }
