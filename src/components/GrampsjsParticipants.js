@@ -267,6 +267,10 @@ export class GrampsjsParticipants extends GrampsjsEditableList {
     this._closeDialog(e)
   }
 
+  _removalDetails() {
+    return this._selectedRow ?? null
+  }
+
   _handleDelete() {
     const row = this._selectedRow
     if (!row) {

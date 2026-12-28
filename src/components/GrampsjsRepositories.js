@@ -3,6 +3,7 @@ import {classMap} from 'lit/directives/class-map.js'
 import {mdiArchive} from '@mdi/js'
 
 import {GrampsjsEditableList} from './GrampsjsEditableList.js'
+import {refLists} from './refCounts.js'
 import './GrampsjsIcon.js'
 import './GrampsjsFormRepoRef.js'
 import './GrampsjsRefDetails.js'
@@ -132,6 +133,10 @@ export class GrampsjsRepositories extends GrampsjsEditableList {
 
   _handleDialogCancel() {
     this.dialogContent = ''
+  }
+
+  _removalDetails(i) {
+    return refLists(this.data[i])
   }
 
   _handleDelete() {

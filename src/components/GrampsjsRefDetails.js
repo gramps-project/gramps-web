@@ -1,6 +1,7 @@
 /*
 Read-only dialog with the citations, notes and attributes of a secondary
-object, e.g. a participant's link to an event
+object, e.g. a participant's link to an event. With `removal`, it asks
+whether to remove the object and shows what is removed with it.
 */
 
 import {html, css, LitElement} from 'lit'
@@ -82,6 +83,7 @@ class GrampsjsRefDetails extends GrampsjsAppStateMixin(LitElement) {
       // applies to and the content of the object's row
       intro: {type: String},
       summary: {type: Object},
+      removal: {type: Boolean},
       citations: {type: Array},
       notes: {type: Array},
       attributes: {type: Array},
@@ -97,6 +99,7 @@ class GrampsjsRefDetails extends GrampsjsAppStateMixin(LitElement) {
     this.participant = null
     this.intro = ''
     this.summary = ''
+    this.removal = false
     this.citations = []
     this.notes = []
     this.attributes = []
@@ -114,13 +117,7 @@ class GrampsjsRefDetails extends GrampsjsAppStateMixin(LitElement) {
       >
         <div slot="headline">${this.dialogTitle}</div>
         <div slot="content">
-          ${this.participant
-            ? renderParticipantIntro(
-                this.participant,
-                this.appState,
-                (...args) => this._(...args)
-              )
-            : renderRowIntro(this.intro, this.summary)}
+          ${this._renderIntro()}
           ${this.attributes.length
             ? html`
                 <h4 class="label">${this._('Attributes')}</h4>
@@ -139,12 +136,37 @@ class GrampsjsRefDetails extends GrampsjsAppStateMixin(LitElement) {
           ${this._renderObjects('Notes', this.notes, this._noteObjects)}
         </div>
         <div slot="actions">
-          <md-text-button @click="${this._handleClose}">
-            ${this._('Close')}
-          </md-text-button>
+          ${this.removal
+            ? html`
+                <md-text-button @click="${this._handleClose}">
+                  ${this._('Cancel')}
+                </md-text-button>
+                <md-text-button @click="${this._handleRemove}">
+                  ${this._('Remove')}
+                </md-text-button>
+              `
+            : html`
+                <md-text-button @click="${this._handleClose}">
+                  ${this._('Close')}
+                </md-text-button>
+              `}
         </div>
       </md-dialog>
     `
+  }
+
+  _renderIntro() {
+    if (this.removal) {
+      return renderRowIntro(
+        this._('Removing this also removes the information below.'),
+        ''
+      )
+    }
+    return this.participant
+      ? renderParticipantIntro(this.participant, this.appState, (...args) =>
+          this._(...args)
+        )
+      : renderRowIntro(this.intro, this.summary)
   }
 
   _renderObjects(heading, handles, objects) {
@@ -154,13 +176,13 @@ class GrampsjsRefDetails extends GrampsjsAppStateMixin(LitElement) {
     return html`
       <h4 class="label">${this._(heading)}</h4>
       <grampsjs-search-result-list
-        linked
+        ?linked="${!this.removal}"
         noSep
         ?loading="${this._loading}"
         numberLoading="${handles.length}"
         .data="${objects}"
         .appState="${this.appState}"
-        @click="${this._handleClose}"
+        @click="${this.removal ? null : this._handleClose}"
       ></grampsjs-search-result-list>
     `
   }
@@ -187,6 +209,10 @@ class GrampsjsRefDetails extends GrampsjsAppStateMixin(LitElement) {
 
   _handleClose() {
     fireEvent(this, 'object:cancel')
+  }
+
+  _handleRemove() {
+    fireEvent(this, 'ref-details:remove')
   }
 }
 

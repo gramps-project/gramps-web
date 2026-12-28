@@ -514,6 +514,8 @@
   "The information below applies to this media object for this citation.": "The information below applies to this media object for this citation.",
   "The information below applies to the association with this person.": "The information below applies to the association with this person.",
   "The information below applies to this repository for this source.": "The information below applies to this repository for this source.",
+  "Removing this also removes the information below.": "Removing this also removes the information below.",
+  "Participant": "Participant",
   "No notifications": "No notifications",
   "Saved filters": "Saved filters",
   "Saved on this device": "Saved on this device",

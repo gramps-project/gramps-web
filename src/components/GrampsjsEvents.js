@@ -14,6 +14,8 @@ import './GrampsjsFormEventRef.js'
 import './GrampsjsFormEditEventInContext.js'
 import './GrampsjsFormNewEvent.js'
 import './GrampsjsObjectForm.js'
+import './GrampsjsRefDetails.js'
+import {refLists} from './refCounts.js'
 
 /*
 The ref to the event at index `j`, matched by handle and occurrence, since
@@ -299,6 +301,10 @@ export class GrampsjsEvents extends GrampsjsEditableList {
 
   _handleDialogCancel() {
     this.dialogContent = ''
+  }
+
+  _removalDetails(i) {
+    return refLists(eventRefAt(this.data, this.eventRef, i))
   }
 
   _handleDelete() {
