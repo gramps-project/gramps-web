@@ -16,8 +16,11 @@ const familyLines = {
 }
 
 // the same report from a backend that does not send the option types
-const {options_types: _types, ...untyped} = familyLines
-const untypedReport = {...untyped, id: 'untyped_report'}
+const untypedReport = {
+  ...familyLines,
+  id: 'untyped_report',
+  options_types: undefined,
+}
 
 const person = grampsId => ({
   object_type: 'person',
@@ -149,14 +152,8 @@ describe('list of people in a report option', () => {
     expect(view._options.gidlist).to.equal('')
     expect(list(view).objects).to.deep.equal([])
   })
-})
 
-describe('list of people without option types', () => {
-  afterEach(() => {
-    document.body.innerHTML = ''
-  })
-
-  it('keeps the text field', async () => {
+  it('are entered in a text field without option types', async () => {
     const view = await openReport(untypedReport)
     expect(picker(view)).to.be.null
     expect(form(view).renderRoot.querySelector('md-filled-text-field#gidlist'))
