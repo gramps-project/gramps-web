@@ -139,7 +139,11 @@ const _allTabs = {
   },
   associations: {
     title: 'Associations',
-    condition: data => data?.person_ref_list?.length > 0,
+    condition: data =>
+      data?.person_ref_list?.length > 0 ||
+      (data?.extended?.backlinks?.person || []).some(other =>
+        (other?.person_ref_list || []).some(ref => ref?.ref === data?.handle)
+      ),
     conditionEdit: data => 'person_ref_list' in data,
   },
   repositories: {
@@ -149,7 +153,7 @@ const _allTabs = {
   },
   references: {
     title: 'References',
-    condition: data => Object.keys(data?.backlinks)?.length > 0,
+    condition: data => Object.keys(data?.backlinks || {}).length > 0,
     conditionEdit: data => false,
   },
   revisions: {
@@ -878,14 +882,38 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
                 ></grampsjs-urls>`
             : ''}
         `
-      case 'associations':
-        return html`<grampsjs-associations
-          hasEdit
-          .appState="${this.appState}"
-          .data=${this.data?.person_ref_list || []}
-          .extended=${this.data?.extended?.people || []}
-          ?edit="${this.edit}"
-        ></grampsjs-associations>`
+      case 'associations': {
+        // Associations that other people have pointing to this person. They
+        // are stored on the other person's person_ref_list, so collect them
+        // from the person backlinks.
+        const incomingData = []
+        const incomingExtended = []
+        for (const other of this.data?.extended?.backlinks?.person || []) {
+          for (const ref of other?.person_ref_list || []) {
+            if (ref?.ref === this.data?.handle) {
+              incomingData.push(ref)
+              incomingExtended.push(other)
+            }
+          }
+        }
+        return html`
+          <grampsjs-associations
+            hasEdit
+            .appState="${this.appState}"
+            .data=${this.data?.person_ref_list || []}
+            .extended=${this.data?.extended?.people || []}
+            ?edit="${this.edit}"
+          ></grampsjs-associations>
+          ${incomingData.length > 0
+            ? html`<h4>${this._('Association References')}</h4>
+                <grampsjs-associations
+                  .appState="${this.appState}"
+                  .data=${incomingData}
+                  .extended=${incomingExtended}
+                ></grampsjs-associations>`
+            : ''}
+        `
+      }
       case 'participants':
         return html`<grampsjs-participants
           .appState="${this.appState}"
