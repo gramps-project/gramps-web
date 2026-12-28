@@ -95,6 +95,24 @@ describe('default center person', () => {
     }
   )
 
+  it('is the home person in a report without a filter', async () => {
+    const el = await makeElement({
+      dict: {pid: 'I0001'},
+      filterNames: {},
+      settings: {homePerson: 'I0002'},
+    })
+    expect(el._options.pid).to.equal('I0002')
+  })
+
+  it('matches the filter names of an older backend', async () => {
+    const el = await makeElement({
+      filterNames: {},
+      settings: {homePerson: 'I0002'},
+    })
+    expect(el._options.pid).to.equal('I0001')
+    expect(labels(el)[1]).to.equal('Descendants of Doe, Jane')
+  })
+
   it('is the default of the backend for a report on a family', async () => {
     const el = await makeElement({
       dict: {pid: 'F0001'},
@@ -148,18 +166,23 @@ describe('filter names', () => {
     expect(labels(el)[1]).to.equal('Nachkommen von Doe, Jane')
   })
 
-  it('contain the center family', async () => {
+  it.each([
+    ['Doe, A, Roe, B', 'Doe, A, Roe, B (F0001)'],
+    [', Roe, B', 'Roe, B (F0001)'],
+    ['Doe, A, ', 'Doe, A (F0001)'],
+    [', ', 'F0001'],
+  ])('contain the center family "%s"', async (names, expected) => {
     const el = await makeElement({
       dict: {family_id: 'F0001', filter: 0},
       help: {
-        family_id: ['', 'The center family', ['F0001:\tDoe, A, Roe, B']],
+        family_id: ['', 'The center family', [`F0001:\t${names}`]],
         filter: ['', 'Filter', ['0\tX and Y', '1\tFamilies of X and Y']],
       },
       filterNames: {filter: ['%s', 'Descendant Families of %s']},
     })
     expect(labels(el)).to.deep.equal([
-      'Doe, A, Roe, B',
-      'Descendant Families of Doe, A, Roe, B',
+      expected,
+      `Descendant Families of ${expected}`,
     ])
   })
 

@@ -142,18 +142,17 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
 
   update(changed) {
     super.update(changed)
-    const center = this._centerOption()
-    if (
-      changed.has('strings') ||
-      (changed.has('_options') &&
-        changed.get('_options')?.[center] !== this._options[center])
-    ) {
+    if (changed.has('strings')) {
       // As for new app strings (see GrampsjsAppStateMixin), the selects have
-      // to read the text of their selected option again. The filter names
-      // contain the center person.
+      // to read the text of their selected option again.
       this.renderRoot
         .querySelectorAll('md-filled-select')
         .forEach(select => select.updateValueAndDisplayText?.())
+    } else if (changed.has('_options')) {
+      // The filter names contain the center person.
+      this.renderRoot
+        .querySelector('md-filled-select#filter')
+        ?.updateValueAndDisplayText?.()
     }
   }
 
@@ -215,8 +214,13 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
           return uiLanguage
         }
       }
+      // The filter names of an older backend contain its default person.
       const homePerson = this.appState?.settings?.homePerson
-      if (key === 'pid' && values.includes(homePerson)) {
+      if (
+        key === 'pid' &&
+        values.includes(homePerson) &&
+        (!('filter' in this.optionsDict) || this.optionsFilterNames?.filter)
+      ) {
         return homePerson
       }
       if (values.includes(`${val}`)) {
@@ -292,6 +296,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
   }
 
   _renderArrayOption(key) {
+    const centerName = this.optionsFilterNames?.[key] ? this._centerName() : ''
     return html`
       <div class="option">
         <span class="label">${this._label(key)}</span>
@@ -301,7 +306,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
               this._renderSelectItem(
                 item,
                 this._options[key],
-                this._filterName(key, item)
+                this._filterName(key, item, centerName)
               )
             )}
           </md-filled-select>
@@ -332,10 +337,11 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
   }
 
   // eslint-disable-next-line class-methods-use-this
-  _renderSelectItem(key, value, name) {
+  _renderSelectItem(key, value, labelOverride) {
     const itemValue = reportSelectItemValue(key)
     const selected = itemValue === value
-    const label = name || reportSelectItemLabel(key, item => this._t(item))
+    const label =
+      labelOverride || reportSelectItemLabel(key, item => this._t(item))
     return html`
       <md-select-option value="${itemValue}" ?selected=${selected}>
         <div slot="headline">${label}</div>
@@ -343,26 +349,37 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     `
   }
 
+  // The name of the selected center person or family, as Gramps shows it in
+  // the names of the filters
+  _centerName() {
+    const center = this._centerOption()
+    const id = this._options[center]
+    const choice = this.optionsHelp[center]?.[2]?.find(
+      item => reportSelectItemValue(item) === id
+    )
+    if (!choice) {
+      return ''
+    }
+    const label = reportSelectItemLabel(choice)
+    if (center === 'pid') {
+      return label || id
+    }
+    // Unknown parents leave a comma at the start or end.
+    const parents = label.replace(/^[,\s]+|[,\s]+$/g, '')
+    return parents ? `${parents} (${id})` : id
+  }
+
   // The name of a filter with the selected center person or family. The choice
   // itself always contains the default one of the backend.
-  _filterName(key, choice) {
+  _filterName(key, choice, centerName) {
     const name = this.optionsFilterNames?.[key]?.[reportSelectItemValue(choice)]
-    if (!name?.includes('%s')) {
+    if (!centerName || !name?.includes('%s')) {
       return ''
     }
-    const center = this._centerOption()
-    const selected = this.optionsHelp[center]?.[2]?.find(
-      item => reportSelectItemValue(item) === this._options[center]
-    )
-    if (!selected) {
-      return ''
-    }
-    const person =
-      reportSelectItemLabel(selected) || reportSelectItemValue(selected)
     // _() would fill the placeholder itself
     const text =
       this.strings?.[name] ?? this.appState?.i18n?.strings?.[name] ?? name
-    return text.replace('%s', () => person)
+    return text.replace('%s', () => centerName)
   }
 
   _handleSwitch(e) {
