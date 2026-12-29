@@ -1010,6 +1010,8 @@ export class GrampsjsObject extends GrampsjsAppStateMixin(LitElement) {
     return this.edit
       ? {citations: [], notes: []}
       : subObjectRefs(this.data, string => this._(string))
+  }
+
   // The type of the object, such as 'person'
   get _objectType() {
     return (endpointToObjectClass[this._objectEndpoint] ?? '').toLowerCase()
