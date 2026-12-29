@@ -121,7 +121,7 @@ export class GrampsjsAttributes extends GrampsjsEditableList {
   }
 
   _removalDetails(i) {
-    return refLists(this.data[i])
+    return this.nested ? null : refLists(this.data[i])
   }
 
   _handleDelete() {

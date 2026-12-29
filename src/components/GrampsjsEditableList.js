@@ -227,6 +227,7 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
     this.dialogContent = renderRemovalDialog(
       this.appState,
       this._('Are you sure?'),
+      this._removalSummary(this._selectedIndex),
       details,
       () => {
         this.dialogContent = ''
@@ -242,6 +243,10 @@ export class GrampsjsEditableList extends GrampsjsAppStateMixin(LitElement) {
   // in list of objects that have their own
   _removalDetails(i) {
     return null
+  }
+
+  _removalSummary(i) {
+    return this._refDetailsContext(this.data[i], i).summary
   }
 
   _handleDelete(e) {}

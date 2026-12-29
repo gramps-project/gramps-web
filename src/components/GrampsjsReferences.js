@@ -20,6 +20,8 @@ export class GrampsjsReferences extends GrampsjsEditableList {
     this.handle = ''
     this.hasAdd = false
     this._events = {}
+    this._eventsLang = ''
+    this._eventsRequest = ''
   }
 
   render() {
@@ -75,26 +77,41 @@ export class GrampsjsReferences extends GrampsjsEditableList {
   }
 
   willUpdate(changed) {
-    if (changed.has('data') || changed.has('handle')) {
+    if (
+      changed.has('data') ||
+      changed.has('handle') ||
+      (changed.has('appState') &&
+        changed.get('appState')?.i18n?.lang !== this.appState.i18n.lang)
+    ) {
       this._fetchEvents()
     }
   }
 
   async _fetchEvents() {
+    const lang = this.appState.i18n.lang || 'en'
     const handles = referenceEventHandles(this.data[0], this.handle)
-    if (handles.every(handle => this._events[handle])) {
+    const known = lang === this._eventsLang ? this._events : {}
+    const request = `${lang} ${handles.join(',')}`
+    if (
+      handles.every(handle => known[handle]) ||
+      request === this._eventsRequest
+    ) {
       return
     }
+    this._eventsRequest = request
     const res = await this.appState.apiGet(
-      `/api/events/?handles=${handles.join(',')}&profile=self&locale=${
-        this.appState.i18n.lang || 'en'
-      }`
+      `/api/events/?handles=${handles.join(',')}&profile=self&locale=${lang}`
     )
-    if ('data' in res) {
+    if (request !== this._eventsRequest) {
+      return
+    }
+    this._eventsRequest = ''
+    if ('data' in res && lang === (this.appState.i18n.lang || 'en')) {
       this._events = {
-        ...this._events,
+        ...known,
         ...Object.fromEntries(res.data.map(event => [event.handle, event])),
       }
+      this._eventsLang = lang
     }
   }
 

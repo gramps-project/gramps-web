@@ -271,6 +271,14 @@ export class GrampsjsParticipants extends GrampsjsEditableList {
     return this._selectedRow ?? null
   }
 
+  _removalSummary() {
+    return renderParticipantRowContent(
+      this._selectedRow,
+      this.appState,
+      (...args) => this._(...args)
+    )
+  }
+
   _handleDelete() {
     const row = this._selectedRow
     if (!row) {

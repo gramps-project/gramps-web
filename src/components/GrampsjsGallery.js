@@ -427,9 +427,10 @@ export class GrampsjsGallery extends GrampsjsAppStateMixin(LitElement) {
     this.dialogContent = renderRemovalDialog(
       this.appState,
       this._('Are you sure?'),
+      this._mediaRowContent(index),
       lists,
       remove,
-      this._handleMediaRefCancel
+      () => this._handleMediaRefCancel()
     )
   }
 

@@ -76,6 +76,7 @@ export function renderRefCounts(lists, label, onClick, slot = 'end') {
 export function renderRemovalDialog(
   appState,
   title,
+  summary,
   lists,
   onRemove,
   onCancel
@@ -85,11 +86,15 @@ export function renderRemovalDialog(
       removal
       .appState="${appState}"
       dialogTitle="${title}"
+      .summary="${summary}"
       .citations="${lists.citations}"
       .notes="${lists.notes}"
       .attributes="${lists.attributes}"
       @ref-details:remove="${onRemove}"
-      @object:cancel="${onCancel}"
+      @object:cancel="${e => {
+        e.stopPropagation()
+        onCancel(e)
+      }}"
     ></grampsjs-ref-details>
   `
 }

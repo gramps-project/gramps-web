@@ -1,7 +1,7 @@
 /*
 Read-only dialog with the citations, notes and attributes of a secondary
 object, e.g. a participant's link to an event. With `removal`, it asks
-whether to remove the object and shows what is removed with it.
+whether to remove the object and shows the object and what it holds.
 */
 
 import {html, css, LitElement} from 'lit'
@@ -157,10 +157,21 @@ class GrampsjsRefDetails extends GrampsjsAppStateMixin(LitElement) {
 
   _renderIntro() {
     if (this.removal) {
-      return renderRowIntro(
-        this._('Removing this also removes the information below.'),
-        ''
-      )
+      const consequences = [
+        this.attributes.length
+          ? this._('Attributes listed below will be deleted.')
+          : '',
+        this.citations.length || this.notes.length
+          ? this._('Citations and notes listed below will be unlinked.')
+          : '',
+      ].filter(Boolean)
+      return html`
+        ${renderRowIntro(
+          this._('This will be removed from the list:'),
+          this.summary
+        )}
+        <p class="intro">${consequences.join(' ')}</p>
+      `
     }
     return this.participant
       ? renderParticipantIntro(this.participant, this.appState, (...args) =>

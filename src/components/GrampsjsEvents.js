@@ -79,8 +79,7 @@ export class GrampsjsEvents extends GrampsjsEditableList {
 
   row(obj, i) {
     const j = this.data.indexOf(obj)
-    const objProfile = {...obj, profile: this.profile[j]}
-    const typeKey = typeof obj.type === 'string' ? obj.type : obj.type?.value
+    const age = this.profile[j]?.age
     return html`
       <md-list-item
         type="${this.edit ? 'button' : 'link'}"
@@ -102,27 +101,29 @@ export class GrampsjsEvents extends GrampsjsEditableList {
             ? fireEvent(this, 'grampsjs-events:place-hover', {handle: null})
             : undefined}"
       >
-        ${this._getPrimaryText(objProfile)}
-        ${renderPrivacyIcon(
-          rowPrivacy(obj, eventRefAt(this.data, this.eventRef, j)),
-          this.appState
-        )}
-        <span slot="supporting-text"
-          >${this._getSecondaryText(objProfile)}</span
-        >
-        ${renderIcon(
-          {object: obj, object_type: 'event'},
-          'start',
-          eventTypeIconPath[typeKey] || null
-        )}
-        ${!this.hideAge &&
-        objProfile.profile?.age &&
-        /\d/.test(objProfile.profile.age)
-          ? html`<span slot="trailing-supporting-text"
-              >${objProfile.profile.age}</span
-            >`
+        ${this._rowContent(obj, j)}
+        ${!this.hideAge && age && /\d/.test(age)
+          ? html`<span slot="trailing-supporting-text">${age}</span>`
           : ''}
       </md-list-item>
+    `
+  }
+
+  _rowContent(obj, j) {
+    const objProfile = {...obj, profile: this.profile[j]}
+    const typeKey = typeof obj.type === 'string' ? obj.type : obj.type?.value
+    return html`
+      ${this._getPrimaryText(objProfile)}
+      ${renderPrivacyIcon(
+        rowPrivacy(obj, eventRefAt(this.data, this.eventRef, j)),
+        this.appState
+      )}
+      <span slot="supporting-text">${this._getSecondaryText(objProfile)}</span>
+      ${renderIcon(
+        {object: obj, object_type: 'event'},
+        'start',
+        eventTypeIconPath[typeKey] || null
+      )}
     `
   }
 
@@ -305,6 +306,10 @@ export class GrampsjsEvents extends GrampsjsEditableList {
 
   _removalDetails(i) {
     return refLists(eventRefAt(this.data, this.eventRef, i))
+  }
+
+  _removalSummary(i) {
+    return this._rowContent(this.data[i], i)
   }
 
   _handleDelete() {

@@ -1,5 +1,6 @@
 import {describe, it, expect, afterEach} from 'vitest'
 import '../../src/components/GrampsjsAddresses.js'
+import '../../src/components/GrampsjsAttributes.js'
 import '../../src/components/GrampsjsEvents.js'
 import '../../src/components/GrampsjsGallery.js'
 import '../../src/components/GrampsjsNames.js'
@@ -47,6 +48,15 @@ async function answer(el, eventName) {
   await el.updateComplete
 }
 
+async function askedAbout(el) {
+  const dialog = removalDialog(el)
+  await dialog.updateComplete
+  return dialog.renderRoot
+    .querySelector('md-list.participant md-list-item')
+    .textContent.replace(/\s+/g, ' ')
+    .trim()
+}
+
 const addresses = [
   {_class: 'Address', city: 'Great Falls'},
   {
@@ -74,6 +84,7 @@ describe('removing a row of a list', () => {
     expect(dialog.notes).to.deep.equal(['n1', 'n2'])
     expect(dialog.attributes).to.deep.equal([])
     expect(list.actions).to.deep.equal([])
+    expect(await askedAbout(list)).toBe('Twin Falls')
   })
 
   it('happens once the question is answered with Remove', async () => {
@@ -92,6 +103,21 @@ describe('removing a row of a list', () => {
     expect(list.actions).to.deep.equal([])
   })
 
+  it('keeps the cancelled question from a dialog around the list', async () => {
+    const list = await mount('grampsjs-addresses', {data: addresses})
+    const cancelled = []
+    const listener = e => cancelled.push(e)
+    document.body.addEventListener('object:cancel', listener)
+    await clickRemove(list, 1)
+    removalDialog(list).dispatchEvent(
+      new CustomEvent('object:cancel', {bubbles: true, composed: true})
+    )
+    await list.updateComplete
+    document.body.removeEventListener('object:cancel', listener)
+    expect(removalDialog(list)).toBe(null)
+    expect(cancelled).to.deep.equal([])
+  })
+
   it('does not ask for the notes of a linked citation', async () => {
     const list = await mount('grampsjs-source-citations', {
       data: [{handle: 'c1', gramps_id: 'C0001', note_list: ['n1']}],
@@ -99,6 +125,30 @@ describe('removing a row of a list', () => {
     await clickRemove(list, 0)
     expect(removalDialog(list)).toBe(null)
     expect(list.actions).to.deep.equal([{action: 'delCitation', index: 0}])
+  })
+})
+
+describe('removing an attribute', () => {
+  const attributes = [
+    {_class: 'Attribute', type: 'Age', value: '30', citation_list: ['c1']},
+  ]
+
+  it('asks first on the page of an object', async () => {
+    const list = await mount('grampsjs-attributes', {data: attributes})
+    await clickRemove(list, 0)
+    expect(removalDialog(list).citations).to.deep.equal(['c1'])
+    expect(await askedAbout(list)).toBe('30 Age')
+    expect(list.actions).to.deep.equal([])
+  })
+
+  it('happens at once in a dialog, where it is not saved yet', async () => {
+    const list = await mount('grampsjs-attributes', {
+      data: attributes,
+      nested: true,
+    })
+    await clickRemove(list, 0)
+    expect(removalDialog(list)).toBe(null)
+    expect(list.actions).to.deep.equal([{action: 'delAttr', index: 0}])
   })
 })
 
@@ -129,6 +179,7 @@ describe('removing a name', () => {
     const list = await mount('grampsjs-names', {data: names})
     await clickRemove(list, 1)
     expect(removalDialog(list).citations).to.deep.equal(['c1'])
+    expect(await askedAbout(list)).toContain('Anna')
     expect(list.renderRoot.querySelectorAll('md-dialog')).toHaveLength(0)
     await answer(list, 'ref-details:remove')
     expect(list.renderRoot.querySelector('md-dialog')).toBe(null)
@@ -171,6 +222,7 @@ describe('removing a participant of an event', () => {
     const list = await mount('grampsjs-participants', props)
     await clickRemove(list, 1)
     expect(removalDialog(list).attributes).toHaveLength(1)
+    expect(await askedAbout(list)).toContain('Witness')
     expect(list.actions).to.deep.equal([])
     await answer(list, 'ref-details:remove')
     expect(list.actions).to.deep.equal([
@@ -211,6 +263,7 @@ describe('removing an event from a person', () => {
     const list = await mount('grampsjs-events', props)
     await clickRemove(list, 1)
     expect(removalDialog(list).notes).to.deep.equal(['n1'])
+    expect(await askedAbout(list)).toContain('Birth')
     expect(list.actions).to.deep.equal([])
     await answer(list, 'ref-details:remove')
     expect(list.actions).to.deep.equal([{action: 'delEvent', index: 1}])
@@ -219,7 +272,7 @@ describe('removing an event from a person', () => {
 
 describe('removing a media link in the gallery', () => {
   const props = {
-    media: [{handle: 'm1'}, {handle: 'm2'}],
+    media: [{handle: 'm1'}, {handle: 'm2', desc: 'Portrait'}],
     mediaRef: [{ref: 'm1'}, {ref: 'm2', citation_list: ['c1']}],
   }
 
@@ -236,6 +289,7 @@ describe('removing a media link in the gallery', () => {
     gallery._handleMediaRefDel(1)
     await gallery.updateComplete
     expect(removalDialog(gallery).citations).to.deep.equal(['c1'])
+    expect(await askedAbout(gallery)).toBe('Portrait')
     expect(gallery.actions).to.deep.equal([])
     await answer(gallery, 'object:cancel')
     expect(removalDialog(gallery)).toBe(null)
@@ -249,24 +303,52 @@ describe('removing a media link in the gallery', () => {
 })
 
 describe('the dialog asking whether to remove', () => {
-  const mountDialog = removal =>
+  const mountDialog = (removal, props = {}) =>
     mount('grampsjs-ref-details', {
       removal,
       dialogTitle: 'Are you sure?',
       intro: 'About this row.',
+      summary: 'Twin Falls',
       notes: ['n1'],
+      ...props,
     })
+
+  const paragraphs = dialog =>
+    [...dialog.renderRoot.querySelectorAll('p.intro')].map(p =>
+      p.textContent.trim()
+    )
 
   const buttonLabels = dialog =>
     [...dialog.renderRoot.querySelectorAll('md-text-button')].map(button =>
       button.textContent.trim()
     )
 
-  it('says what is removed and offers to cancel', async () => {
+  it('shows the row and says that citations and notes are kept', async () => {
     const dialog = await mountDialog(true)
-    expect(dialog.renderRoot.querySelector('p.intro').textContent).toBe(
-      'Removing this also removes the information below.'
+    expect(paragraphs(dialog)).to.deep.equal([
+      'This will be removed from the list:',
+      'Citations and notes listed below will be unlinked.',
+    ])
+    expect(
+      dialog.renderRoot
+        .querySelector('md-list.participant md-list-item')
+        .textContent.trim()
+    ).toBe('Twin Falls')
+  })
+
+  it('says that attributes are deleted', async () => {
+    const attributes = [{_class: 'Attribute', type: 'Age', value: '30'}]
+    const only = await mountDialog(true, {attributes, notes: []})
+    expect(paragraphs(only)[1]).toBe('Attributes listed below will be deleted.')
+    const both = await mountDialog(true, {attributes})
+    expect(paragraphs(both)[1]).toBe(
+      'Attributes listed below will be deleted. ' +
+        'Citations and notes listed below will be unlinked.'
     )
+  })
+
+  it('offers to cancel or remove', async () => {
+    const dialog = await mountDialog(true)
     expect(buttonLabels(dialog)).to.deep.equal(['Cancel', 'Remove'])
     const events = []
     dialog.addEventListener('object:cancel', () => events.push('cancel'))
@@ -289,9 +371,7 @@ describe('the dialog asking whether to remove', () => {
 
   it('is left as it was without removal', async () => {
     const dialog = await mountDialog(false)
-    expect(dialog.renderRoot.querySelector('p.intro').textContent).toBe(
-      'About this row.'
-    )
+    expect(paragraphs(dialog)).to.deep.equal(['About this row.'])
     expect(buttonLabels(dialog)).to.deep.equal(['Close'])
   })
 })
