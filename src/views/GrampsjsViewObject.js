@@ -87,8 +87,24 @@ export class GrampsjsViewObject extends GrampsjsView {
     this._boundToggleEditMode = this._toggleEditMode.bind(this)
     // Reuse one function reference so disconnectedCallback can release it.
     this._boundHandleEditAction = this.handleEditAction.bind(this)
+    // A plugin section changed the object
+    this._handleSectionReload = e => {
+      e.stopPropagation()
+      if (this.active) {
+        this._updateData(false)
+      } else {
+        // grampsId is that of another page now; without data, the object is
+        // loaded once the view is active again
+        this._clearData()
+      }
+    }
     this._dataRequestId = 0
     this._dataLang = ''
+    this._boundHandleDateFormatChanged = () => {
+      if (this.active) {
+        this._updateData(false)
+      }
+    }
   }
 
   get canEdit() {
@@ -182,15 +198,25 @@ export class GrampsjsViewObject extends GrampsjsView {
 
   connectedCallback() {
     super.connectedCallback()
+    window.addEventListener(
+      'date-format:changed',
+      this._boundHandleDateFormatChanged
+    )
     window.addEventListener('edit-mode:off', this._boundDisableEditMode)
     window.addEventListener('edit-mode:delete', this._boundDeleteSelf)
     window.addEventListener('edit-mode:delete-check', this._boundCheckDelete)
     window.addEventListener('edit-mode:toggle', this._boundToggleEditMode)
     this.addEventListener('edit:action', this._boundHandleEditAction)
+    this.addEventListener('section:reload', this._handleSectionReload)
   }
 
   disconnectedCallback() {
+    window.removeEventListener(
+      'date-format:changed',
+      this._boundHandleDateFormatChanged
+    )
     this.removeEventListener('edit:action', this._boundHandleEditAction)
+    this.removeEventListener('section:reload', this._handleSectionReload)
     window.removeEventListener('edit-mode:off', this._boundDisableEditMode)
     window.removeEventListener('edit-mode:delete', this._boundDeleteSelf)
     window.removeEventListener('edit-mode:delete-check', this._boundCheckDelete)
@@ -210,8 +236,11 @@ export class GrampsjsViewObject extends GrampsjsView {
         !this.loading
       ) {
         this._updateData()
-      } else if (this._dataLang !== this.appState.i18n.lang) {
-        // The language changed while the view was inactive.
+      } else if (
+        this._dataLang !== this.appState.i18n.lang ||
+        this._dataDateFormat !== this.appState.settings?.dateFormat
+      ) {
+        // The language or date format changed while the view was inactive.
         this._updateData(false)
       }
     }
@@ -240,6 +269,7 @@ export class GrampsjsViewObject extends GrampsjsView {
       this._dataRequestId += 1
       const requestId = this._dataRequestId
       this._dataLang = this.appState.i18n.lang
+      this._dataDateFormat = this.appState.settings?.dateFormat
       return this.appState.apiGet(this.getUrl()).then(data => {
         if (requestId !== this._dataRequestId) {
           // A newer request was sent in the meantime (e.g. after the

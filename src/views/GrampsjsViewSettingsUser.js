@@ -29,11 +29,17 @@ import {
   TREE_CONFIG_PRIMARY_COLOR,
   TREE_CONFIG_SECONDARY_COLOR,
 } from '../api.js'
-import {fireEvent} from '../util.js'
+import {apiVersionAtLeast, fireEvent} from '../util.js'
+import {
+  DATE_FORMATS_ENDPOINT_MIN_VERSION,
+  DATE_FORMAT_OPTIONS,
+  getDateFormat,
+} from '../date.js'
 import {personName} from '../personName.js'
 import {fetchLinkedPeople} from '../userPersonLink.js'
 import {applyScheme, DEFAULT_PRIMARY, DEFAULT_SECONDARY} from '../theme.js'
-import {DEFAULT_TREE_VIEW, TREE_VIEWS} from '../treeDefaults.js'
+import {knownTreeChart, treeCharts} from './treeChartDefinitions.js'
+import {translate} from '../plugins/registry.js'
 import {
   SYMBOL_SET_DEFAULT,
   SYMBOL_SET_OPTIONS,
@@ -91,6 +97,8 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
       _tokenCopied: {type: Boolean},
       _localAuthDisabled: {type: Boolean},
       _hasLinkedAccount: {type: Boolean},
+      _dateFormatOptions: {type: Array},
+      _dateFormatLoading: {type: Boolean},
     }
   }
 
@@ -103,6 +111,21 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
     this._tokenCopied = false
     this._localAuthDisabled = false
     this._hasLinkedAccount = false
+    this._dateFormatOptions = DATE_FORMAT_OPTIONS
+    this._dateFormatLoading = false
+    this._dateFormatLocale = null
+    this._dateFormatRequestId = 0
+    this._handlePluginsChanged = () => this.requestUpdate()
+  }
+
+  connectedCallback() {
+    super.connectedCallback()
+    window.addEventListener('plugins:changed', this._handlePluginsChanged)
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener('plugins:changed', this._handlePluginsChanged)
+    super.disconnectedCallback()
   }
 
   renderContent() {
@@ -176,6 +199,15 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
       >
         <h3>${this._('Select language')}</h3>
         ${this.renderLangSelect()}
+        ${apiVersionAtLeast(
+          this.appState.dbInfo,
+          ...DATE_FORMATS_ENDPOINT_MIN_VERSION
+        )
+          ? html`
+              <h3>${this._('Date format')}</h3>
+              ${this.renderDateFormatSelect()}
+            `
+          : ''}
         <h3>${this._('Select theme')}</h3>
         ${this.renderThemeSelect()}
         <h3>${this._('Genealogical symbols')}</h3>
@@ -224,13 +256,97 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
 
   _handleLangSelected(event) {
     const key = event.target.value
-    if (key) {
-      this.appState.updateSettings({lang: key})
+    if (!key) return
+    this.appState.updateSettings({lang: key, dateFormat: 0})
+    this._fetchDateFormatOptions(key).then(() => {
+      if (this.appState.settings.lang === key) {
+        fireEvent(window, 'date-format:changed')
+      }
+    })
+  }
+
+  async _fetchDateFormatOptions(locale) {
+    // Metadata may not be loaded yet; willUpdate() will try again.
+    if (!this.appState.dbInfo?.gramps_webapi?.version) {
+      return {data: {formats: DATE_FORMAT_OPTIONS}}
     }
+    const requestId = ++this._dateFormatRequestId
+    this._dateFormatLocale = locale
+    this._dateFormatOptions = this.appState.getDateFormatOptions(locale)
+    this._dateFormatLoading = false
+    if (this.appState.hasDateFormatOptions(locale)) {
+      return {data: {formats: this._dateFormatOptions}}
+    }
+
+    this._dateFormatLoading = true
+    const result = await this.appState.loadDateFormatOptions(locale)
+    if (requestId !== this._dateFormatRequestId) return result
+
+    this._dateFormatLoading = false
+    if ('data' in result) {
+      this._dateFormatOptions = this.appState.getDateFormatOptions(locale)
+    } else {
+      this._dateFormatOptions = DATE_FORMAT_OPTIONS
+      this.error = true
+      this._errorMessage = result.error
+    }
+    return result
+  }
+
+  renderDateFormatSelect() {
+    const dateFormat = getDateFormat(
+      this.appState.settings,
+      this._dateFormatOptions
+    )
+    return html`
+      <md-filled-select
+        id="select-date-format"
+        label="${this._('Date format')}"
+        @change="${this._handleDateFormatSelected}"
+        ?disabled="${this._dateFormatLoading}"
+      >
+        ${this._dateFormatOptions.map(
+          option => html`
+            <md-select-option
+              value="${option.format}"
+              ?selected="${dateFormat === option.format}"
+            >
+              ${option.example || this._(option.label)}
+              ${option.example
+                ? html`<span slot="supporting-text"
+                    >${this._(option.label)}</span
+                  >`
+                : ''}
+            </md-select-option>
+          `
+        )}
+      </md-filled-select>
+    `
+  }
+
+  _handleDateFormatSelected(event) {
+    const dateFormat = Number(event.target.value)
+    this.appState.updateSettings({dateFormat})
+    fireEvent(window, 'date-format:changed')
   }
 
   firstUpdated() {
     this._fetchAuthConfig()
+  }
+
+  willUpdate(changed) {
+    super.willUpdate(changed)
+    const locale = this.appState.settings.lang || 'en'
+    if (
+      this.active &&
+      apiVersionAtLeast(
+        this.appState.dbInfo,
+        ...DATE_FORMATS_ENDPOINT_MIN_VERSION
+      ) &&
+      (changed.has('active') || this._dateFormatLocale !== locale)
+    ) {
+      this._fetchDateFormatOptions(locale)
+    }
   }
 
   update(changed) {
@@ -327,8 +443,7 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
   }
 
   renderTreePreferences() {
-    const defaultView =
-      this.appState.settings.treeDefaultView ?? DEFAULT_TREE_VIEW
+    const defaultView = knownTreeChart(this.appState.settings.treeDefaultView)
     return html`
       <div class="tree-preferences">
         <md-filled-select
@@ -336,13 +451,10 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
           label="${this._('Default family tree view')}"
           @change=${this._handleDefaultTreeViewChange}
         >
-          ${TREE_VIEWS.map(
-            view => html`
-              <md-select-option
-                value="${view}"
-                ?selected=${view === defaultView}
-              >
-                ${this._(this._treeViewLabel(view))}
+          ${treeCharts().map(
+            ({id, title, pluginKey}) => html`
+              <md-select-option value="${id}" ?selected=${id === defaultView}>
+                ${translate(pluginKey, title, this.appState.i18n)}
               </md-select-option>
             `
           )}
@@ -351,27 +463,10 @@ export class GrampsjsViewSettingsUser extends GrampsjsView {
     `
   }
 
-  _treeViewLabel(view) {
-    switch (view) {
-      case 'descendant':
-        return 'Descendant Tree'
-      case 'hourglass':
-        return 'Hourglass Graph'
-      case 'relationship':
-        return 'Relationship Graph'
-      case 'fan':
-        return 'Fan Chart'
-      case 'lifespan':
-        return 'Lifespans'
-      default:
-        return 'Ancestor Tree'
-    }
-  }
-
   _handleDefaultTreeViewChange(event) {
-    const candidate = event.target.value || DEFAULT_TREE_VIEW
-    const view = TREE_VIEWS.includes(candidate) ? candidate : DEFAULT_TREE_VIEW
-    this.appState.updateSettings({treeDefaultView: view})
+    this.appState.updateSettings({
+      treeDefaultView: knownTreeChart(event.target.value),
+    })
   }
 
   renderChangeUsername() {
