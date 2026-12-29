@@ -565,5 +565,7 @@
   "Central Person": "Central Person",
   "Grandparents": "Grandparents",
   "Great-grandparents": "Great-grandparents",
-  "Ancestors, generation %s": "Ancestors, generation %s"
+  "Ancestors, generation %s": "Ancestors, generation %s",
+  "Could not load this map": "Could not load this map",
+  "Zoom in to see this map": "Zoom in to see this map"
 }

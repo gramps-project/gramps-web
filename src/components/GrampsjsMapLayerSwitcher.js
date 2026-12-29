@@ -455,6 +455,12 @@ class GrampsjsMapLayerSwitcher extends GrampsjsAppStateMixin(LitElement) {
 
   // eslint-disable-next-line class-methods-use-this
   _renderLead(overlay) {
+    if (overlay.icon) {
+      return html`<grampsjs-icon
+        path="${overlay.icon}"
+        color="var(--md-sys-color-on-surface-variant)"
+      ></grampsjs-icon>`
+    }
     if (overlay.thumbnail) {
       const {handle, checksum, mime} = overlay.thumbnail
       return html`<grampsjs-img

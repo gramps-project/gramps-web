@@ -10,6 +10,7 @@ element names start with `<key>-`.
 import {fireEvent} from '../util.js'
 import {chartId, checkChart} from './charts.js'
 import {checkObjectSection, SECTION_OBJECT_TYPES} from './objectSections.js'
+import {parseMapLayer} from '../mapLayers.js'
 
 // Lowercase words joined by single hyphens, usable as an element name prefix
 const KEY_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
@@ -29,6 +30,7 @@ const views = new Map()
 const cards = new Map()
 const charts = new Map()
 const objectSections = new Map()
+const mapLayers = new Map()
 
 // Whether the app is done loading plugins, so that no more are coming
 let settled = false
@@ -192,6 +194,22 @@ export function getObjectSections(objectType) {
   )
 }
 
+// Map layers are raster maps from tile services, listed under "External" in
+// the layer switcher of the map view, see mapLayers.js
+export function registerMapLayer(key, layer) {
+  getPlugin(key)
+  const mapLayer = parseMapLayer(key, layer)
+  if (mapLayers.has(mapLayer.id)) {
+    throw new Error(`Plugin map layer "${mapLayer.id}" is already registered`)
+  }
+  mapLayers.set(mapLayer.id, mapLayer)
+  changed()
+}
+
+export function getMapLayers() {
+  return [...mapLayers.values()]
+}
+
 export function setPluginsSettled(value = true) {
   settled = value
   changed()
@@ -207,7 +225,7 @@ export function unregisterPlugin(key) {
     return
   }
   plugins.delete(key)
-  ;[views, cards, charts, objectSections].forEach(registry =>
+  ;[views, cards, charts, objectSections, mapLayers].forEach(registry =>
     registry.forEach((item, id) => {
       if (item.key === key) {
         registry.delete(id)

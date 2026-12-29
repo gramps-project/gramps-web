@@ -410,6 +410,14 @@ class GrampsjsMap extends GrampsjsAppStateMixin(LitElement) {
       this._fireViewport('map:load')
     })
     this._map.on('moveend', () => this._fireViewport('map:moveend'))
+    // A layer may handle the errors of its source, such as tiles that fail
+    // to load. The others are logged, as MapLibre does without a listener.
+    this._map.on('error', e => {
+      const handled =
+        e.sourceId &&
+        this._slottedChildren.some(el => el.handleSourceError?.(e))
+      if (!handled) console.error(e.error ?? e)
+    })
     // The year may have changed while the style was loading.
     this._map.on('style.load', () => this._applyYear())
   }
