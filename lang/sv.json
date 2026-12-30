@@ -595,5 +595,8 @@
     "Grandparents": "Mor- och farföräldrar",
     "Great-grandparents": "Gammelmor- och gammelfarföräldrar",
     "Ancestors, generation %s": "Förfäder, generation %s",
-    "Date format": "Datumformat"
+    "Date format": "Datumformat",
+    "The information below applies to the association with this person.": "Informationen nedan gäller kopplingen till denna person.",
+    "The information below applies to this repository for this source.": "Informationen nedan gäller detta arkiv för denna källa.",
+    "This will be removed from the list:": "Detta kommer att tas bort från listan:"
 }
