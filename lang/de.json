@@ -596,5 +596,11 @@
     "Grandparents": "Großeltern",
     "Great-grandparents": "Urgroßeltern",
     "Ancestors, generation %s": "Vorfahren, Generation %s",
-    "Date format": "Datumsformat"
+    "Date format": "Datumsformat",
+    "The information below applies to the association with this person.": "Die folgenden Informationen beziehen sich auf die Verbindung zu dieser Person.",
+    "The information below applies to this repository for this source.": "Die folgenden Informationen gelten für diesen Aufbewahrungsort dieser Quelle.",
+    "This will be removed from the list:": "Dies wird aus der Liste entfernt:",
+    "Attributes listed below will be deleted.": "Die unten aufgeführten Attribute werden gelöscht.",
+    "Citations and notes listed below will be unlinked.": "Die unten aufgeführten Quellenangaben und Notizen werden getrennt.",
+    "Participant": "Beteiligter"
 }
