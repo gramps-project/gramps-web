@@ -596,5 +596,11 @@
     "Grandparents": "Avós",
     "Great-grandparents": "Bisavós",
     "Ancestors, generation %s": "Ascendentes, geração %s",
-    "Date format": "Formato da data"
+    "Date format": "Formato da data",
+    "The information below applies to the association with this person.": "As informações abaixo referem-se à associação com este indivíduo.",
+    "The information below applies to this repository for this source.": "As informações abaixo aplicam-se a este repositório para esta fonte.",
+    "This will be removed from the list:": "Isto será rmovido da lista:",
+    "Attributes listed below will be deleted.": "Os atributos abaixo serão eliminados.",
+    "Citations and notes listed below will be unlinked.": "As citações e notas abaixo serão desligadas.",
+    "Participant": "Participante"
 }
