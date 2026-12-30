@@ -594,5 +594,11 @@
     "Grandparents": "Prarodiče",
     "Great-grandparents": "Praprarodiče",
     "Ancestors, generation %s": "Předkové, generace %s",
-    "Date format": "Formát data"
+    "Date format": "Formát data",
+    "The information below applies to the association with this person.": "Níže uvedené informace se vztahují k asociaci s touto osobou.",
+    "The information below applies to this repository for this source.": "Níže uvedené informace se vztahují k tomuto archivu pro tento zdroj.",
+    "This will be removed from the list:": "Toto bude ze seznamu odstraněno:",
+    "Attributes listed below will be deleted.": "Níže uvedené atributy budou smazány.",
+    "Citations and notes listed below will be unlinked.": "Níže uvedené citace a poznámky budou odpojeny.",
+    "Participant": "Účastník"
 }
