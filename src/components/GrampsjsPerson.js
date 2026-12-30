@@ -28,7 +28,7 @@ import {
   menuSelectionHandler,
 } from '../util.js'
 import {getDateYear} from '../date.js'
-import {personProfileName} from '../personName.js'
+import {displayProfile, personProfileName} from '../personName.js'
 import {treeViewPath} from '../treeDefaults.js'
 
 function getExternalSearchYear(profileDate, eventDate) {
@@ -223,10 +223,11 @@ export class GrampsjsPerson extends GrampsjsObject {
     if (!this.data.profile) {
       return ''
     }
-    const surname = this.data.profile.name_surname || '…'
+    const profile = displayProfile(this.data)
+    const surname = profile.name_surname || '…'
     const suffix = this.data.profile.name_suffix || ''
     const call = this.data?.primary_name?.call
-    let given = this.data.profile.name_given || call || '…'
+    let given = profile.name_given || call || '…'
     const callIndex = call && call !== given ? given.search(call) : -1
     given =
       callIndex > -1

@@ -6,8 +6,8 @@
 const MISSING = '…'
 
 // The surnames of a Gramps name, each with its prefix and connector
-function surnameText(name) {
-  return (name?.surname_list ?? [])
+function surnameText(surnames) {
+  return surnames
     .map(surname =>
       [surname?.prefix, surname?.surname, surname?.connector]
         .filter(Boolean)
@@ -15,6 +15,38 @@ function surnameText(name) {
     )
     .filter(Boolean)
     .join(' ')
+}
+
+export function groupPatronymics() {
+  return globalThis.grampsjsConfig?.groupPatronymicsWithGivenName === true
+}
+
+// Use only explicit Gramps origin types. Never infer name parts from spelling.
+function groupedParts(name) {
+  if (!groupPatronymics()) return undefined
+  const parents = []
+  const family = []
+  for (const part of name?.surname_list ?? []) {
+    const origin = part.origintype
+    if (origin === 'Patronymic' || origin === 'Matronymic') {
+      parents.push(part)
+    } else {
+      family.push(part)
+    }
+  }
+  const patronymic = surnameText(parents)
+  if (!patronymic) return undefined
+  return {
+    name_given: [name.first_name, patronymic].filter(Boolean).join(' '),
+    name_surname: surnameText(family),
+  }
+}
+
+// A display-only profile for views that lay out the two fields separately.
+export function displayProfile(person) {
+  const profile = person?.profile
+  const parts = profile && groupedParts(person.primary_name)
+  return parts ? {...profile, ...parts} : profile
 }
 
 // "Given Surname Suffix", or "Surname, Given Suffix" with `surnameFirst`. A
@@ -35,10 +67,11 @@ function formatParts(
 
 // The name of a Gramps name object, e.g. one of a person's alternate names
 export function nameText(name, options) {
+  const parts = groupedParts(name)
   return formatParts(
     {
-      given: name?.first_name,
-      surname: surnameText(name),
+      given: parts?.name_given ?? name?.first_name,
+      surname: parts?.name_surname ?? surnameText(name?.surname_list ?? []),
       suffix: name?.suffix,
     },
     options
@@ -60,7 +93,7 @@ export function personProfileName(profile, options) {
 // The name of a person object, from its profile if it was fetched with one
 export function personName(person, options) {
   return person?.profile
-    ? personProfileName(person.profile, options)
+    ? personProfileName(displayProfile(person), options)
     : nameText(person?.primary_name, options)
 }
 
