@@ -717,4 +717,41 @@ describe('right-angled routes', () => {
       .map(link => link.points[1][1])
     expect(new Set(bars).size).toBe(1)
   })
+
+  it('joins siblings whose parent family has no parents', async () => {
+    const fSibs = family('fSibs', undefined, undefined, [
+      childRef('A'),
+      childRef('B'),
+      childRef('C'),
+    ])
+    const layout = await layoutRelationships(
+      new FamilyGraph([
+        person('A', {primary_parent_family: fSibs}),
+        person('B', {primary_parent_family: fSibs}),
+        person('C', {primary_parent_family: fSibs}),
+      ]),
+      'A'
+    )
+    const familyNode = layout.nodes.find(node => node.key === 'family:fSibs')
+    expect(familyNode).toBeDefined()
+    expect(familyNode.kind).toBe('family')
+    expect(layout.links).toHaveLength(3)
+    expect(layout.links.map(link => link.target.handle)).toEqual([
+      'A',
+      'B',
+      'C',
+    ])
+    const bars = layout.links.map(link => link.points[1][1])
+    expect(new Set(bars).size).toBe(1)
+  })
+
+  it('does not add a family node for an only child with no parents', async () => {
+    const fOnly = family('fOnly', undefined, undefined, [childRef('A')])
+    const layout = await layoutRelationships(
+      new FamilyGraph([person('A', {primary_parent_family: fOnly})]),
+      'A'
+    )
+    expect(layout.nodes.filter(node => node.kind === 'family')).toHaveLength(0)
+    expect(layout.links).toHaveLength(0)
+  })
 })
