@@ -28,10 +28,13 @@ import './GrampsjsTooltip.js'
 import './GrampsjsNoteContent.js'
 import './GrampsjsConnectedNote.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
+import {getDraft} from '../api.js'
 import {fireEvent, objectIconPath} from '../util.js'
 
 // A task, edited in place by editors. Empty sections are hidden from
 // viewers; editors see their headings with the button that fills them.
+const EMPTY_TEXT = {_class: 'StyledText', string: '', tags: []}
+
 // The caret position of a click as a DOM node and offset, also inside
 // shadow roots, or null if the browser can't tell
 function caretAtPoint(e, path) {
@@ -190,6 +193,32 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     this._editingGallery = false
     this._showDeleteDialog = false
     this._dialogContent = ''
+  }
+
+  // A task opens with its description in the editor if there is an
+  // unsaved draft of it, e.g. after leaving the page while editing. The
+  // editor restores the draft and offers to discard it.
+  willUpdate(changed) {
+    const id = this.source?.gramps_id
+    if (changed.has('source') && id && id !== this._draftCheckedFor) {
+      this._draftCheckedFor = id
+      this._editingNote = this.canEdit && this._hasNoteDraft(id)
+    }
+  }
+
+  // Same conditions as the editor's for restoring a draft
+  _hasNoteDraft(id) {
+    const draft = getDraft(`task:${id}:task-note-editor`)
+    const initial = JSON.stringify(this._noteText)
+    return Boolean(
+      draft?.data &&
+        JSON.stringify(draft.data) !== initial &&
+        (draft.base === undefined || JSON.stringify(draft.base) === initial)
+    )
+  }
+
+  get _noteText() {
+    return taskNote(this.source)?.text ?? EMPTY_TEXT
   }
 
   get canEdit() {
@@ -415,11 +444,7 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         ? html`
             <grampsjs-editor
               id="task-note-editor"
-              .initialData=${note?.text ?? {
-                _class: 'StyledText',
-                string: '',
-                tags: [],
-              }}
+              .initialData=${this._noteText}
               .appState="${this.appState}"
             ></grampsjs-editor>
             <div class="controls">

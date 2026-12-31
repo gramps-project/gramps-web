@@ -3,6 +3,11 @@ import {describe, it, expect, afterEach, vi} from 'vitest'
 // tippy.js cannot find the tooltip targets in happy-dom
 vi.mock('tippy.js', () => ({default: () => ({setContent() {}})}))
 
+vi.mock('../../src/api.js', async importOriginal => ({
+  ...(await importOriginal()),
+  getDraft: vi.fn(),
+}))
+
 // The page's child components are not under test here
 function stub(name) {
   return () => {
@@ -47,6 +52,7 @@ if (!HTMLElement.prototype.animate) {
 
 const {GrampsjsViewTask} = await import('../../src/views/GrampsjsViewTask.js')
 const {notePosition} = await import('../../src/components/GrampsjsTask.js')
+const {getDraft} = await import('../../src/api.js')
 
 const mounted = []
 
@@ -246,6 +252,32 @@ describe('clicking the description', () => {
   it('does nothing for viewers', async () => {
     const el = await mount(source({notes: [note]}), {canEdit: false})
     expect($(el, '.description')).toBeNull()
+  })
+})
+
+describe('a draft of the description', () => {
+  const note = {handle: 'n1', text: {string: 'Look in 1900'}}
+  const text = string => ({string})
+
+  afterEach(() => getDraft.mockReset())
+
+  it('opens the editor', async () => {
+    getDraft.mockReturnValue({data: text('Look in 1910'), base: note.text})
+    const el = await mount(source({notes: [note]}))
+    expect(getDraft).toHaveBeenCalledWith('task:S0001:task-note-editor')
+    expect($(el, '#task-note-editor')).not.toBeNull()
+  })
+
+  it('is ignored if the description changed since', async () => {
+    getDraft.mockReturnValue({data: text('Look in 1910'), base: text('Old')})
+    const el = await mount(source({notes: [note]}))
+    expect($(el, '#task-note-editor')).toBeNull()
+  })
+
+  it('is ignored for viewers', async () => {
+    getDraft.mockReturnValue({data: text('Look in 1910'), base: note.text})
+    const el = await mount(source({notes: [note]}), {canEdit: false})
+    expect($(el, '#task-note-editor')).toBeNull()
   })
 })
 

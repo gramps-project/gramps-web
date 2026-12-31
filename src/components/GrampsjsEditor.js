@@ -1238,18 +1238,22 @@ class GrampsjsEditor extends GrampsjsAppStateMixin(LitElement) {
     if (this._draftSaveTimer) {
       clearTimeout(this._draftSaveTimer)
     }
-    // Set new timer to save draft after 2000ms
+    // Set new timer to save draft after 2000ms. The key is taken now, as
+    // the page may have changed when the timer fires.
+    const key = this._getStorageKey()
     this._draftSaveTimer = setTimeout(() => {
-      this._saveDraftNow()
+      this._draftSaveTimer = null
+      this._saveDraftNow(key)
     }, 2000)
+    this._pendingDraftKey = key
   }
 
-  _saveDraftNow() {
+  _saveDraftNow(key = this._getStorageKey()) {
     // If data is empty, clear the draft instead of saving
     if (!this.data.string || this.data.string.trim() === '') {
-      clearDraft(this._getStorageKey())
+      clearDraft(key)
     } else {
-      saveDraft(this._getStorageKey(), this.data, this.initialData)
+      saveDraft(key, this.data, this.initialData)
     }
   }
 
@@ -1736,10 +1740,11 @@ class GrampsjsEditor extends GrampsjsAppStateMixin(LitElement) {
     window.removeEventListener('edit:cancel', this._boundHandleCancel)
     window.removeEventListener('object:cancel', this._boundHandleCancel)
     document.removeEventListener('selectionchange', this._markSelectedImages)
-    // Clear any pending draft save timer
+    // Save a pending draft right away, e.g. when leaving the page
     if (this._draftSaveTimer) {
       clearTimeout(this._draftSaveTimer)
       this._draftSaveTimer = null
+      this._saveDraftNow(this._pendingDraftKey)
     }
     super.disconnectedCallback()
   }
