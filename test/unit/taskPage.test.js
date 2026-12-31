@@ -10,7 +10,18 @@ function stub(name) {
     return {}
   }
 }
-vi.mock('../../src/components/GrampsjsEditor.js', stub('grampsjs-editor'))
+// The editor stub records where it was asked to put the cursor
+vi.mock('../../src/components/GrampsjsEditor.js', () => {
+  customElements.define(
+    'grampsjs-editor',
+    class extends HTMLElement {
+      focusAt(pos) {
+        this.focusedAt = pos
+      }
+    }
+  )
+  return {}
+})
 vi.mock('../../src/components/GrampsjsGallery.js', stub('grampsjs-gallery'))
 vi.mock('../../src/components/GrampsjsTags.js', stub('grampsjs-tags'))
 vi.mock(
@@ -35,6 +46,7 @@ if (!HTMLElement.prototype.animate) {
 }
 
 const {GrampsjsViewTask} = await import('../../src/views/GrampsjsViewTask.js')
+const {notePosition} = await import('../../src/components/GrampsjsTask.js')
 
 const mounted = []
 
@@ -213,6 +225,15 @@ describe('clicking the description', () => {
     expect($(el, '#task-note-editor')).not.toBeNull()
   })
 
+  // happy-dom has no caret position, so the cursor goes to the end
+  it('puts the cursor in the editor', async () => {
+    const el = await mount(source({notes: [note]}))
+    $(el, '.description').click()
+    await vi.waitFor(() =>
+      expect($(el, '#task-note-editor').focusedAt).toBe(12)
+    )
+  })
+
   it('leaves links to the browser', async () => {
     const el = await mount(source({notes: [note]}))
     const link = document.createElement('a')
@@ -225,6 +246,30 @@ describe('clicking the description', () => {
   it('does nothing for viewers', async () => {
     const el = await mount(source({notes: [note]}), {canEdit: false})
     expect($(el, '.description')).toBeNull()
+  })
+})
+
+describe('notePosition', () => {
+  it('counts the characters before a click', () => {
+    expect(notePosition('Look', 'Look in 1900')).toBe(4)
+    expect(notePosition('', 'Look in 1900')).toBe(0)
+  })
+
+  it('goes after a space that was clicked after', () => {
+    expect(notePosition('Look ', 'Look in 1900')).toBe(5)
+  })
+
+  it('ignores line breaks that the rendering changed', () => {
+    expect(notePosition('Steps:[ ] Check t', 'Steps:\n[ ] Check the')).toBe(18)
+    expect(notePosition('a\n\nb', 'a\nb')).toBe(3)
+  })
+
+  it('counts code points', () => {
+    expect(notePosition('😀 a', '😀 ab')).toBe(3)
+  })
+
+  it('stops at the end of the text', () => {
+    expect(notePosition('Look in 1900 more', 'Look in 1900')).toBe(12)
   })
 })
 

@@ -32,6 +32,65 @@ import {fireEvent, objectIconPath} from '../util.js'
 
 // A task, edited in place by editors. Empty sections are hidden from
 // viewers; editors see their headings with the button that fills them.
+// The caret position of a click as a DOM node and offset, also inside
+// shadow roots, or null if the browser can't tell
+function caretAtPoint(e, path) {
+  const shadowRoots = path.map(el => el.shadowRoot).filter(Boolean)
+  if (document.caretPositionFromPoint) {
+    const pos = document.caretPositionFromPoint(e.clientX, e.clientY, {
+      shadowRoots,
+    })
+    return pos ? {node: pos.offsetNode, offset: pos.offset} : null
+  }
+  const range = document.caretRangeFromPoint?.(e.clientX, e.clientY)
+  return range ? {node: range.startContainer, offset: range.startOffset} : null
+}
+
+// The code-point position in `string` after the rendered text `before`.
+// The rendered text breaks lines differently than the note text, so
+// characters other than whitespace are counted. A position after a space
+// goes after the space.
+export function notePosition(before, string) {
+  const chars = Array.from(string)
+  let count = Array.from(before.replace(/\s/gu, '')).length
+  let pos = 0
+  while (pos < chars.length && count > 0) {
+    if (!/\s/u.test(chars[pos])) {
+      count -= 1
+    }
+    pos += 1
+  }
+  if (/\s$/u.test(before)) {
+    while (pos < chars.length && /\s/u.test(chars[pos])) {
+      pos += 1
+    }
+  }
+  return pos
+}
+
+// The code-point position in the note text of a click on the rendered note,
+// or the end of the text if the browser can't tell
+function clickedTextPosition(e, path, note) {
+  const string = note?.text?.string ?? ''
+  const caret = caretAtPoint(e, path)
+  if (caret === null || caret.node.nodeType !== Node.TEXT_NODE) {
+    return Array.from(string).length
+  }
+  const walker = document.createTreeWalker(
+    caret.node.getRootNode(),
+    NodeFilter.SHOW_TEXT
+  )
+  let before = ''
+  while (walker.nextNode()) {
+    if (walker.currentNode === caret.node) {
+      before += caret.node.nodeValue.slice(0, caret.offset)
+      break
+    }
+    before += walker.currentNode.nodeValue
+  }
+  return notePosition(before, string)
+}
+
 export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
     return [
@@ -419,16 +478,21 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     </div>`
   }
 
-  // Clicks on links and buttons, and selecting text, don't start editing
-  _handleNoteClick(e) {
-    const interactive = e
-      .composedPath()
-      .some(el => ['A', 'BUTTON', 'INPUT'].includes(el.tagName))
+  // Clicks on links and buttons, and selecting text, don't start editing.
+  // The cursor goes where the text was clicked.
+  async _handleNoteClick(e) {
+    const path = e.composedPath()
+    const interactive = path.some(el =>
+      ['A', 'BUTTON', 'INPUT'].includes(el.tagName)
+    )
     const selection = window.getSelection?.()
     if (interactive || (selection && !selection.isCollapsed)) {
       return
     }
+    const pos = clickedTextPosition(e, path, taskNote(this.source))
     this._handleEditNote()
+    await this.updateComplete
+    await this.renderRoot.querySelector('grampsjs-editor')?.focusAt(pos)
   }
 
   // media are added and removed right away, so editing ends with Done

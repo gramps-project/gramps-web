@@ -1555,6 +1555,16 @@ class GrampsjsEditor extends GrampsjsAppStateMixin(LitElement) {
     }
   }
 
+  // Focuses the text with the cursor at the code-point position `pos`,
+  // clamped to the text
+  async focusAt(pos) {
+    await this.updateComplete
+    const length = charLength(this.data?.string ?? '')
+    this._editorDiv.focus()
+    this.cursorPosition = [Math.max(0, Math.min(pos, length))]
+    await this.updateComplete
+  }
+
   updated() {
     this._markSelectedImages()
     // set selection
