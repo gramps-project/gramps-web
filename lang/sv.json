@@ -527,8 +527,8 @@
     "Applies only to this participant's link to the event.": "Gäller endast för den här deltagarens länk till händelsen.",
     "No notifications": "Inga aviseringar",
     "Preparing changes...": "Förbereder ändringar...",
-    "The information below applies to this family in this event.": "Informationen nedan gäller för denna familj i detta sammanhang.",
-    "The information below applies to this person in this event.": "Informationen nedan gäller för denna person i detta sammanhang.",
+    "The information below applies to this family in this event.": "Informationen nedan gäller denna familj i denna händelse.",
+    "The information below applies to this person in this event.": "Informationen nedan gäller denna person i denna händelse.",
     "Saved filters": "Sparade filter",
     "Saved on this device": "Sparad på den här enheten",
     "Unknown rule": "Okänd regel",
@@ -600,6 +600,6 @@
     "The information below applies to this repository for this source.": "Informationen nedan gäller detta arkiv för denna källa.",
     "This will be removed from the list:": "Detta kommer att tas bort från listan:",
     "Attributes listed below will be deleted.": "Attribut som listas nedan kommer att tas bort.",
-    "Citations and notes listed below will be unlinked.": "Hänvisningar och noter som listas nedan kommer att avlänkas.",
+    "Citations and notes listed below will be unlinked.": "Citeringar och anteckningar som listas nedan kommer att kopplas bort.",
     "Participant": "Deltagare"
 }
