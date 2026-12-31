@@ -598,5 +598,8 @@
     "Date format": "Datumformat",
     "The information below applies to the association with this person.": "Informationen nedan gäller kopplingen till denna person.",
     "The information below applies to this repository for this source.": "Informationen nedan gäller detta arkiv för denna källa.",
-    "This will be removed from the list:": "Detta kommer att tas bort från listan:"
+    "This will be removed from the list:": "Detta kommer att tas bort från listan:",
+    "Attributes listed below will be deleted.": "Attribut som listas nedan kommer att tas bort.",
+    "Citations and notes listed below will be unlinked.": "Hänvisningar och noter som listas nedan kommer att avlänkas.",
+    "Participant": "Deltagare"
 }
