@@ -99,7 +99,9 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         }
 
         .description:hover {
-          background-color: var(--grampsjs-body-font-color-5);
+          background-color: var(
+            --grampsjs-editable-title-hover-background-color
+          );
         }
       `,
     ]
