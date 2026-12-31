@@ -8,7 +8,8 @@ import {
   mdiViewGrid,
   mdiSortAscending,
   mdiSortDescending,
-  mdiFormatListGroup,
+  mdiFolderOutline,
+  mdiFolder,
   mdiCheck,
   mdiChevronRight,
 } from '@mdi/js'
@@ -37,7 +38,6 @@ import {
   groupMedia,
 } from '../mediaGrouping.js'
 import '../components/GrampsjsIcon.js'
-import '../components/GrampsjsMediaFolders.js'
 import '../components/GrampsjsTooltip.js'
 import '../components/GrampsjsTagChips.js'
 import './GrampsjsViewMediaLightbox.js'
@@ -241,37 +241,67 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
           align-items: center;
           gap: 4px;
           margin-top: 20px;
-          font-weight: 500;
         }
 
-        .folder-media .gallery {
-          grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-          gap: 16px 12px;
-          margin-top: 16px;
+        /* media and folders with a caption below, in the grid of the gallery */
+        .gallery.captioned {
+          row-gap: 16px;
         }
 
-        .captioned {
+        .gallery.captioned > * {
           min-width: 0;
         }
 
-        .caption,
-        .caption-detail {
+        a.folder {
+          color: inherit;
+          text-decoration: none;
+        }
+
+        .folder-cover {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 2px;
+          height: 100%;
+        }
+
+        .folder-cover grampsjs-img {
+          min-height: 0;
+        }
+
+        .gallery a.folder {
+          display: block;
+        }
+
+        .caption {
+          display: flex;
+          align-items: flex-start;
+          gap: 4px;
+          margin-top: 4px;
+        }
+
+        .caption span {
           display: -webkit-box;
           -webkit-box-orient: vertical;
           -webkit-line-clamp: 2;
+          min-width: 0;
           overflow: hidden;
           overflow-wrap: anywhere;
-          margin-top: 4px;
-          font-size: 13px;
-          font-weight: 500;
-          line-height: 1.3;
         }
 
         .caption-detail {
-          margin-top: 2px;
-          font-size: 12px;
-          font-weight: 400;
+          min-width: 0;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .caption grampsjs-icon {
+          flex-shrink: 0;
+        }
+
+        .caption-detail {
           color: var(--grampsjs-text-secondary-color);
+          font-size: 14px;
         }
 
         .group-loading {
@@ -442,14 +472,13 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
   }
 
   _renderToolbarTrailing() {
-    if (this._showsFolders) {
-      return this._renderGroupControl()
-    }
     return html`
       ${this._renderGroupControl()}
-      <div slot="trailing" class="sort-control">
-        ${this._renderSortControl()}
-      </div>
+      ${this._showsFolders
+        ? ''
+        : html`<div slot="trailing" class="sort-control">
+            ${this._renderSortControl()}
+          </div>`}
       <div slot="trailing" class="view-switcher">
         ${this._renderViewButton()}
       </div>
@@ -833,7 +862,7 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
           }}"
         >
           <grampsjs-icon
-            path="${mdiFormatListGroup}"
+            path="${mdiFolderOutline}"
             height="24"
             color="${this._isGrouped
               ? 'var(--grampsjs-color-icon-selected)'
@@ -887,17 +916,84 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
   }
 
   _renderFolders(folders) {
+    const shown = this._pageOf(folders)
     return html`
-      <grampsjs-media-folders
-        .appState="${this.appState}"
-        .folders="${this._pageOf(folders).map(folder => ({
-          title: this._folderTitle(folder),
-          href: `/medialist/${this._groupBy}/${folder.key}`,
-          count: folder.items.length,
-          cover: folder.cover,
-        }))}"
-      ></grampsjs-media-folders>
+      ${this._galleryView
+        ? html`<div class="gallery captioned">
+            ${shown.map(folder => this._renderFolderTile(folder))}
+          </div>`
+        : html`<div class="media-list">
+            ${shown.map(folder => this._renderFolderListItem(folder))}
+          </div>`}
       ${this._renderPages(folders.length)}
+    `
+  }
+
+  _folderHref(folder) {
+    return `/medialist/${this._groupBy}/${encodeURIComponent(folder.key)}`
+  }
+
+  // a thumbnail as in the gallery, which reuses the cached thumbnails
+  // eslint-disable-next-line class-methods-use-this
+  _renderThumb(media, size = 300) {
+    return html`<grampsjs-img
+      handle="${media.handle}"
+      size="${size}"
+      square
+      mime="${media.mime}"
+      checksum="${media.checksum}"
+    ></grampsjs-img>`
+  }
+
+  _renderFolderTile(folder) {
+    const {cover} = folder
+    const title = this._folderTitle(folder)
+    return html`
+      <a class="folder" href="${this._folderHref(folder)}">
+        <div class="tile">
+          ${cover.length >= 4
+            ? html`<div class="folder-cover">
+                ${cover.map(media => this._renderThumb(media))}
+              </div>`
+            : this._renderThumb(cover[0])}
+        </div>
+        <div class="caption" title="${title}">
+          <grampsjs-icon
+            path="${mdiFolder}"
+            color="var(--grampsjs-color-icon-default)"
+            height="18"
+            width="18"
+          ></grampsjs-icon>
+          <span>${title}</span>
+        </div>
+        <div class="caption-detail">
+          ${this._('%s media', folder.items.length)}
+        </div>
+      </a>
+    `
+  }
+
+  _renderFolderListItem(folder) {
+    return html`
+      <a class="folder media-list-item" href="${this._folderHref(folder)}">
+        <div class="media-list-thumb">
+          ${this._renderThumb(folder.cover[0], 100)}
+        </div>
+        <div class="media-list-content">
+          <div class="media-list-title">
+            <grampsjs-icon
+              path="${mdiFolder}"
+              color="var(--grampsjs-color-icon-default)"
+              height="20"
+              width="20"
+            ></grampsjs-icon>
+            <span>${this._folderTitle(folder)}</span>
+          </div>
+          <div class="media-list-meta">
+            ${this._('%s media', folder.items.length)}
+          </div>
+        </div>
+      </a>
     `
   }
 
@@ -912,28 +1008,29 @@ export class GrampsjsViewMediaObjects extends GrampsjsViewObjectsBase {
           path="${mdiChevronRight}"
           height="18"
           width="18"
+          color="var(--grampsjs-color-icon-default)"
         ></grampsjs-icon>
         <span aria-current="page"
           >${folder ? this._folderTitle(folder) : ''}</span
         >
       </nav>
-      <div class="folder-media">
-        ${this._galleryView
-          ? html`<div class="gallery">
-              ${items.map(
-                ({media, caption, detail}, i) => html`<div class="captioned">
-                  ${this._renderTile(media, i)}
-                  <div class="caption">${caption}</div>
-                  <div class="caption-detail">${detail}</div>
-                </div>`
-              )}
-            </div>`
-          : html`<div class="media-list">
-              ${items.map((item, i) =>
-                this._renderMediaListItem(item.media, i, item)
-              )}
-            </div>`}
-      </div>
+      ${this._galleryView
+        ? html`<div class="gallery captioned">
+            ${items.map(
+              ({media, caption, detail}, i) => html`<div>
+                ${this._renderTile(media, i)}
+                <div class="caption" title="${caption}">
+                  <span>${caption}</span>
+                </div>
+                <div class="caption-detail" title="${detail}">${detail}</div>
+              </div>`
+            )}
+          </div>`
+        : html`<div class="media-list">
+            ${items.map((item, i) =>
+              this._renderMediaListItem(item.media, i, item)
+            )}
+          </div>`}
       ${this._renderPages(this._matchCount)}
     `
   }
