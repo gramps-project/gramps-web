@@ -469,7 +469,9 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
       return
     }
     const url = this._chartUrl()
-    if (url && url !== this._dataUrl) {
+    const extensionKey = this.definition.extensionKey?.(this.settingValues)
+    if (url && (url !== this._dataUrl || extensionKey !== this._extensionKey)) {
+      this._extensionKey = extensionKey
       this._dataUrl = url
       this._fetchData(url)
     } else if (
@@ -519,7 +521,19 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
     const request = this._dataRequest
     const expanded = new Set(this._branches.keys())
     this.loading = true
-    const data = await this.appState.apiGet(url)
+    let data = await this.appState.apiGet(url)
+    if (
+      request === this._dataRequest &&
+      data.data &&
+      this.definition.extendData
+    ) {
+      data = await this.definition.extendData(data, {
+        grampsId: this.grampsId,
+        values: this.settingValues,
+        appState: this.appState,
+        current: () => request === this._dataRequest,
+      })
+    }
     if (request !== this._dataRequest) {
       return
     }
@@ -594,12 +608,13 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         >
           ${this.renderChart()}
         </div>
-        ${this.renderSelectedPerson()}
+        ${this.definition.selectionPanel ? '' : this.renderSelectedPerson()}
       </div>
       ${editable && this.appState.permissions.canEdit && !this._editMode
         ? this.renderFab()
         : ''}
-      ${editable
+      ${editable ||
+      (this.definition.addRelatives && this.appState.permissions.canEdit)
         ? html`<grampsjs-tree-chart-add-person
             .appState="${this.appState}"
           ></grampsjs-tree-chart-add-person>`
@@ -661,7 +676,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
         connectedId: this._connectedId,
       })
     )
-    if (!definition.editable) {
+    if (!definition.editable && !definition.addRelatives) {
       return chart
     }
     return html`
@@ -819,7 +834,7 @@ export class GrampsjsViewTree extends GrampsjsStaleDataMixin(GrampsjsView) {
   // The component of the chart
   _chartComponent() {
     return this.renderRoot?.querySelector(
-      '#chart grampsjs-tree-chart, #chart grampsjs-relationship-chart, #chart grampsjs-fan-chart, #chart grampsjs-lifespan-chart'
+      '#chart grampsjs-tree-chart, #chart grampsjs-relationship-chart, #chart grampsjs-navigator-chart, #chart grampsjs-fan-chart, #chart grampsjs-lifespan-chart'
     )
   }
 

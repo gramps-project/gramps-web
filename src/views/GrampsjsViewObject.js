@@ -202,10 +202,14 @@ export class GrampsjsViewObject extends GrampsjsView {
       'date-format:changed',
       this._boundHandleDateFormatChanged
     )
-    window.addEventListener('edit-mode:off', this._boundDisableEditMode)
-    window.addEventListener('edit-mode:delete', this._boundDeleteSelf)
-    window.addEventListener('edit-mode:delete-check', this._boundCheckDelete)
-    window.addEventListener('edit-mode:toggle', this._boundToggleEditMode)
+    // An embedded editor owns its controls. Global edit and delete
+    // commands belong exclusively to the full-page view.
+    if (!this.embedded) {
+      window.addEventListener('edit-mode:off', this._boundDisableEditMode)
+      window.addEventListener('edit-mode:delete', this._boundDeleteSelf)
+      window.addEventListener('edit-mode:delete-check', this._boundCheckDelete)
+      window.addEventListener('edit-mode:toggle', this._boundToggleEditMode)
+    }
     this.addEventListener('edit:action', this._boundHandleEditAction)
     this.addEventListener('section:reload', this._handleSectionReload)
   }
@@ -280,7 +284,7 @@ export class GrampsjsViewObject extends GrampsjsView {
         if ('data' in data) {
           ;[this._data] = data.data
           this.error = false
-          if (this._className !== '') {
+          if (this._className !== '' && !this.embedded) {
             this.dispatchEvent(
               new CustomEvent('object:loaded', {
                 bubbles: true,

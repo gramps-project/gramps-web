@@ -3,6 +3,7 @@ import {map} from 'lit/directives/map.js'
 import {repeat} from 'lit/directives/repeat.js'
 
 import '@material/web/button/text-button.js'
+import '@material/web/checkbox/checkbox.js'
 import '@material/web/dialog/dialog.js'
 import '@material/web/select/filled-select.js'
 import '@material/web/select/select-option.js'
@@ -103,6 +104,14 @@ export class GrampsjsChartSettings extends GrampsjsAppStateMixin(LitElement) {
 
   _renderSettingInput(setting) {
     const value = this.values[setting.name]
+    if (setting.type === 'checkbox') {
+      return html`<md-checkbox
+        id="setting-${setting.name}"
+        aria-label=${this._label(setting.label)}
+        .checked=${value}
+        @change=${e => this._changeSetting(setting, e.target.checked)}
+      ></md-checkbox>`
+    }
     if (setting.type === 'select') {
       return html`
         <md-filled-select
@@ -142,6 +151,9 @@ export class GrampsjsChartSettings extends GrampsjsAppStateMixin(LitElement) {
         type="number"
         min=${setting.min ?? nothing}
         max=${setting.max ?? nothing}
+        @input=${setting.live
+          ? e => this._changeNumberSetting(setting, e.target)
+          : nothing}
         @change=${e => this._changeNumberSetting(setting, e.target)}
       ></md-filled-text-field>
     `

@@ -6,6 +6,9 @@ export function clampSettingValue({min = -Infinity, max = Infinity}, value) {
 // Returns the value a setting takes for `value`, or undefined if it cannot have
 // it, such as one stored before a plugin changed the setting
 export function validSettingValue(setting, value) {
+  if (setting.type === 'checkbox') {
+    return typeof value === 'boolean' ? value : undefined
+  }
   if (setting.type === 'select') {
     return setting.options.find(option => option.value === value)?.value
   }

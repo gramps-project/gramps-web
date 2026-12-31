@@ -7,6 +7,7 @@ import '@material/web/menu/menu'
 import '@material/web/menu/menu-item'
 import {
   mdiChartGantt,
+  mdiCompassOutline,
   mdiFamilyTree,
   mdiMagnifyMinusOutline,
   mdiMagnifyPlusOutline,
@@ -14,12 +15,14 @@ import {
   mdiTransitConnectionVariant,
 } from '@mdi/js'
 
+import {extendNavigatorData} from '../charts/model/extendedPedigree.js'
 import {connectionRule} from '../components/GrampsjsConnectionChart.js'
 import {hasConnectionRule} from '../components/GrampsjsPersonRelationship.js'
 import '../components/GrampsjsFanChart.js'
 import '../components/GrampsjsFormSelectObject.js'
 import '../components/GrampsjsIcon.js'
 import '../components/GrampsjsLifespanChart.js'
+import '../components/GrampsjsNavigatorChart.js'
 import '../components/GrampsjsRelationshipChart.js'
 import '../components/GrampsjsTooltip.js'
 import '../components/GrampsjsTreeChart.js'
@@ -41,10 +44,14 @@ import {pluginChartDefinition} from './pluginChartDefinition.js'
 //   user settings under `key` and has a `name` in the setting values, a
 //   `label`, a `type` and a `default`. A 'number' setting can have a `min`
 //   and a `max`; a 'slider' setting has both and can have a `step`;
-//   a 'select' setting has `options`, each with a `value` and a `label`.
+//   a 'checkbox' stores a boolean, and a 'select' setting has `options`, each with a `value` and a `label`.
 // - `pluginKey`: for the chart of a plugin, the key of the plugin, which
 //   translates the title and the settings.
 // - `editable`: whether people can be added to the chart in edit mode.
+// - `addRelatives`: allow adding relatives without entering chart edit mode.
+// - `selectionPanel`: the chart displays its own selection.
+// - `extendData`, optional: load additional data after the initial query.
+// - `extensionKey(values)`: settings affecting extra data but not the URL.
 // - `zoomable`: whether the chart has zoom and pan controls and keys.
 // - `exportable`: whether the chart can be downloaded as an SVG file. Its
 //   component returns the file from `svgDocument()`.
@@ -423,6 +430,41 @@ export const chartDefinitions = {
         .appState="${appState}"
       >
       </grampsjs-tree-chart>
+    `,
+  },
+
+  navigator: {
+    title: 'Tree Navigator',
+    icon: mdiCompassOutline,
+    settings: [
+      {...ancestorsSetting('navigatorChartAnc', 3), live: true},
+      {...descendantsSetting('navigatorChartDesc', 2), live: true},
+      {
+        name: 'expandPartner',
+        key: 'navigatorChartExpandPartner',
+        label: 'Expand partner’s tree',
+        type: 'checkbox',
+        default: true,
+      },
+      nameDisplayFormatSetting('navigatorChartNameDisplayFormat'),
+    ],
+    extendData: extendNavigatorData,
+    extensionKey: values => values.expandPartner,
+    selectionPanel: true,
+    addRelatives: true,
+    zoomable: true,
+    exportable: true,
+    request: (grampsId, {ancestors, descendants}) => ({
+      rules: treeRules(grampsId, ancestors + 1, descendants + 1),
+      extend: `${treeExtend},parent_family_list`,
+    }),
+    render: ({grampsId, values, data, appState}) => html`
+      <grampsjs-navigator-chart
+        grampsId=${grampsId}
+        nameDisplayFormat=${values.nameDisplayFormat}
+        .data=${data}
+        .appState=${appState}
+      ></grampsjs-navigator-chart>
     `,
   },
 

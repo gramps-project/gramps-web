@@ -5,7 +5,7 @@ import {RelationshipChart} from '../charts/RelationshipChart.js'
 import {chartTransitionDuration, getImageUrl} from '../charts/util.js'
 import {getSymbols} from '../symbols.js'
 
-class GrampsjsRelationshipChart extends GrampsjsChartBase {
+export class GrampsjsRelationshipChart extends GrampsjsChartBase {
   static get properties() {
     return {
       grampsId: {type: String},
@@ -17,11 +17,11 @@ class GrampsjsRelationshipChart extends GrampsjsChartBase {
     }
   }
 
-  constructor() {
+  constructor(chart = new RelationshipChart()) {
     super()
     this.grampsId = ''
     this.connectedId = ''
-    this._chart = new RelationshipChart()
+    this._chart = chart
   }
 
   render() {

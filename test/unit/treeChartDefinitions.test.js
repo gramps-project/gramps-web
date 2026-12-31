@@ -21,6 +21,7 @@ describe('chart definitions', () => {
       ['ancestor', 'Ancestor Tree'],
       ['descendant', 'Descendant Tree'],
       ['hourglass', 'Hourglass Graph'],
+      ['navigator', 'Tree Navigator'],
       ['relationship', 'Relationship Graph'],
       ['fan', 'Fan Chart'],
       ['lifespan', 'Lifespans'],
