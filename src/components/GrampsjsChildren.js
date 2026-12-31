@@ -6,6 +6,7 @@ import {renderPrivacyIcon, rowPrivacy} from '../objectRender.js'
 import {personProfileName} from '../personName.js'
 import {renderPersonAvatar, renderPersonDates} from './personListUtils.js'
 import {GrampsjsEditableList} from './GrampsjsEditableList.js'
+import {refLists} from './refCounts.js'
 import {getSymbols} from '../symbols.js'
 import './GrampsjsFormChildRef.js'
 import './GrampsjsFormNewChild.js'
@@ -40,6 +41,7 @@ export class GrampsjsChildren extends GrampsjsEditableList {
     this.highlightId = ''
     this.extended = []
     this.hasShare = true
+    this.shareTitle = 'Add existing child to family'
     this.hasEdit = true
     this.hasReorder = true
     this.listProp = 'child_ref_list'
@@ -105,6 +107,10 @@ export class GrampsjsChildren extends GrampsjsEditableList {
     }
   }
 
+  _removalDetails(i) {
+    return refLists(this.data[i])
+  }
+
   _handleDelete() {
     if (this.data[this._selectedIndex]) {
       fireEvent(this, 'edit:action', {
@@ -122,7 +128,7 @@ export class GrampsjsChildren extends GrampsjsEditableList {
         @object:cancel="${this._handleDialogCancel}"
         .appState="${this.appState}"
         objType="${this.objType}"
-        dialogTitle=${this._('Add existing child to family')}
+        dialogTitle=${this._(this.shareTitle)}
       >
       </grampsjs-form-childref>
     `

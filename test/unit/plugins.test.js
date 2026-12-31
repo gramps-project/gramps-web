@@ -25,6 +25,7 @@ import {
   loadDevPlugin,
   loadInstalledPlugin,
   loadMirrorPlugin,
+  canLoadPlugins,
   loadTreePlugins,
   sha256Hex,
   validateManifest,
@@ -247,6 +248,36 @@ describe('plugin host', () => {
     expect(() => {
       host.registerView = () => {}
     }).toThrow()
+  })
+
+  it('gives thumbnail URLs with the access token', () => {
+    localStorage.setItem('access_token', 'token')
+    const parse = options => {
+      const url = createHost('a').getThumbnailUrl(options)
+      const {pathname, searchParams} = new URL(url, 'http://localhost')
+      return [pathname, Object.fromEntries(searchParams)]
+    }
+    expect(parse({handle: 'h1', size: 100})).toEqual([
+      '/api/media/h1/thumbnail/100',
+      {jwt: 'token', square: 'false'},
+    ])
+    // the rect of a media reference without a region
+    expect(parse({handle: 'h1', size: 100, rect: []})[0]).toBe(
+      '/api/media/h1/thumbnail/100'
+    )
+    expect(
+      parse({
+        handle: 'h1',
+        size: 100,
+        rect: [10, 20, 30, 40],
+        square: true,
+        checksum: 'c1',
+      })
+    ).toEqual([
+      '/api/media/h1/cropped/10/20/30/40/thumbnail/100',
+      {jwt: 'token', square: 'true', checksum: 'c1'},
+    ])
+    localStorage.removeItem('access_token')
   })
 
   it('resolves ready() once the host elements are defined', async () => {
@@ -505,7 +536,7 @@ describe('loading the tree plugins', () => {
     expect(results).toEqual([{key: 'a', error: null}])
   })
 
-  it('loads nothing unless plugins are enabled', async () => {
+  it('loads plugins unless the config turns them off', async () => {
     const d = deps()
     const results = await loadTreePlugins(
       {
@@ -517,10 +548,9 @@ describe('loading the tree plugins', () => {
       d
     )
     expect(results).toEqual([])
-    expect(
-      await loadTreePlugins({treeConfig, permissions, consent, config: {}}, d)
-    ).toEqual([])
     expect(d.fetchManifest).not.toHaveBeenCalled()
+    expect(canLoadPlugins(permissions, {})).toBe(true)
+    expect(canLoadPlugins(permissions, {pluginsEnabled: false})).toBe(false)
   })
 
   it('loads nothing for roles above owner', async () => {
@@ -561,7 +591,7 @@ describe('loading the tree plugins', () => {
         },
         permissions,
         consent,
-        config: {pluginsEnabled: true},
+        config: {},
       },
       d
     )

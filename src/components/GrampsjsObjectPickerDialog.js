@@ -204,7 +204,7 @@ class GrampsjsObjectPickerDialog extends GrampsjsAppStateMixin(LitElement) {
 
   render() {
     return html`
-      <md-dialog>
+      <md-dialog @closed="${this._handleClosed}">
         <div slot="content" class="content-wrapper">
           <md-filled-text-field
             id="textfield"
@@ -463,7 +463,7 @@ class GrampsjsObjectPickerDialog extends GrampsjsAppStateMixin(LitElement) {
       .join(' OR ')
     const url = `/api/search/?query=${encodeURIComponent(query)}&locale=${
       this.appState.i18n.lang || 'en'
-    }&profile=all&page=1&pagesize=100`
+    }&profile=self&page=1&pagesize=100`
     const data = await this.appState.apiGet(url)
     if (this._fetchId !== fetchId) return
     if ('data' in data) {
@@ -544,7 +544,7 @@ class GrampsjsObjectPickerDialog extends GrampsjsAppStateMixin(LitElement) {
   _getFetchUrl(value) {
     const typeParam = this._buildTypeParam()
     const lang = this.appState.i18n.lang || 'en'
-    let url = `/api/search/?locale=${lang}&profile=all&page=1&pagesize=20`
+    let url = `/api/search/?locale=${lang}&profile=self&page=1&pagesize=20`
     if (value) {
       url = `${url}&query=${encodeURIComponent(prefixSearchQuery(value))}`
     } else {
@@ -576,6 +576,11 @@ class GrampsjsObjectPickerDialog extends GrampsjsAppStateMixin(LitElement) {
     if (e.detail.loading) return
     this._close()
     fireEvent(this, 'select-object:selected', e.detail)
+  }
+
+  // Tells the owner that the dialog is gone, with or without a selection
+  _handleClosed() {
+    this.dispatchEvent(new CustomEvent('closed'))
   }
 
   _handleCancel() {

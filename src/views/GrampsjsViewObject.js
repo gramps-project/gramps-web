@@ -30,6 +30,18 @@ const editTitle = {
   note: 'Edit Note',
 }
 
+const deleteTitle = {
+  person: 'Delete Person',
+  family: 'Delete Family',
+  event: 'Delete Event',
+  place: 'Delete Place',
+  citation: 'Delete Citation',
+  source: 'Delete Source',
+  repository: 'Delete Repository',
+  media: 'Delete Media',
+  note: 'Delete Note',
+}
+
 function capitalize(string) {
   return string.charAt(0).toUpperCase() + string.slice(1)
 }
@@ -75,8 +87,24 @@ export class GrampsjsViewObject extends GrampsjsView {
     this._boundToggleEditMode = this._toggleEditMode.bind(this)
     // Reuse one function reference so disconnectedCallback can release it.
     this._boundHandleEditAction = this.handleEditAction.bind(this)
+    // A plugin section changed the object
+    this._handleSectionReload = e => {
+      e.stopPropagation()
+      if (this.active) {
+        this._updateData(false)
+      } else {
+        // grampsId is that of another page now; without data, the object is
+        // loaded once the view is active again
+        this._clearData()
+      }
+    }
     this._dataRequestId = 0
     this._dataLang = ''
+    this._boundHandleDateFormatChanged = () => {
+      if (this.active) {
+        this._updateData(false)
+      }
+    }
   }
 
   get canEdit() {
@@ -131,6 +159,7 @@ export class GrampsjsViewObject extends GrampsjsView {
     this.edit = true
     fireEvent(this, 'edit-mode:on', {
       title: this._(editTitle[this._className] || 'Edit'),
+      deleteTitle: this._(deleteTitle[this._className]),
       saveButton: this._saveButton,
     })
   }
@@ -169,15 +198,25 @@ export class GrampsjsViewObject extends GrampsjsView {
 
   connectedCallback() {
     super.connectedCallback()
+    window.addEventListener(
+      'date-format:changed',
+      this._boundHandleDateFormatChanged
+    )
     window.addEventListener('edit-mode:off', this._boundDisableEditMode)
     window.addEventListener('edit-mode:delete', this._boundDeleteSelf)
     window.addEventListener('edit-mode:delete-check', this._boundCheckDelete)
     window.addEventListener('edit-mode:toggle', this._boundToggleEditMode)
     this.addEventListener('edit:action', this._boundHandleEditAction)
+    this.addEventListener('section:reload', this._handleSectionReload)
   }
 
   disconnectedCallback() {
+    window.removeEventListener(
+      'date-format:changed',
+      this._boundHandleDateFormatChanged
+    )
     this.removeEventListener('edit:action', this._boundHandleEditAction)
+    this.removeEventListener('section:reload', this._handleSectionReload)
     window.removeEventListener('edit-mode:off', this._boundDisableEditMode)
     window.removeEventListener('edit-mode:delete', this._boundDeleteSelf)
     window.removeEventListener('edit-mode:delete-check', this._boundCheckDelete)
@@ -197,8 +236,11 @@ export class GrampsjsViewObject extends GrampsjsView {
         !this.loading
       ) {
         this._updateData()
-      } else if (this._dataLang !== this.appState.i18n.lang) {
-        // The language changed while the view was inactive.
+      } else if (
+        this._dataLang !== this.appState.i18n.lang ||
+        this._dataDateFormat !== this.appState.settings?.dateFormat
+      ) {
+        // The language or date format changed while the view was inactive.
         this._updateData(false)
       }
     }
@@ -227,6 +269,7 @@ export class GrampsjsViewObject extends GrampsjsView {
       this._dataRequestId += 1
       const requestId = this._dataRequestId
       this._dataLang = this.appState.i18n.lang
+      this._dataDateFormat = this.appState.settings?.dateFormat
       return this.appState.apiGet(this.getUrl()).then(data => {
         if (requestId !== this._dataRequestId) {
           // A newer request was sent in the meantime (e.g. after the
@@ -635,6 +678,8 @@ export class GrampsjsViewObject extends GrampsjsView {
         e.detail.data,
         e.detail.editorDraftPrefix
       )
+    } else if (e.detail.action === 'removePersonFromFamily') {
+      this.removePersonFromFamily(e.detail.data)
     } else if (e.detail.action === 'addPersonToExistingFamily') {
       const {familyHandle, frel, mrel} = e.detail.data
       const personHandle = this._data.handle
@@ -864,6 +909,33 @@ export class GrampsjsViewObject extends GrampsjsView {
       ..._obj,
       event_ref_list: refList,
     }))
+  }
+
+  async removePersonFromFamily({familyHandle, role}) {
+    const person = this._data
+    const res = await this.appState.apiGet(`/api/families/${familyHandle}`)
+    if ('error' in res) {
+      fireEvent(this, 'grampsjs:error', {message: res.error})
+      return false
+    }
+    const family = res.data
+    if (role === 'child') {
+      const children = family.child_ref_list.filter(
+        ref => ref.ref !== person.handle
+      )
+      if (children.length !== family.child_ref_list.length) {
+        return this.updateProp(family, 'family', {child_ref_list: children})
+      }
+    } else {
+      const slot = ['father_handle', 'mother_handle'].find(
+        key => family[key] === person.handle
+      )
+      if (slot) return this.updateProp(family, 'family', {[slot]: ''})
+    }
+    const list = role === 'child' ? 'parent_family_list' : 'family_list'
+    return this.updateProp(person, 'person', {
+      [list]: person[list].filter(handle => handle !== familyHandle),
+    })
   }
 
   // add a handle to a list of handle

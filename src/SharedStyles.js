@@ -45,6 +45,12 @@ export const sharedStyles = css`
     );
   }
 
+  md-list-item [slot='overline'] {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--grampsjs-text-secondary-color);
+  }
+
   label {
     display: inline-flex;
     place-items: center;
@@ -422,6 +428,12 @@ export const sharedStyles = css`
     font-weight: var(--grampsjs-font-weight-body);
     font-size: 15px;
     user-select: none;
+  }
+
+  /* The actions of a dialog are a single row, which long labels, e.g. in
+     German, can make wider than the dialog: they go on a second line */
+  md-dialog > [slot='actions'] {
+    flex-wrap: wrap;
   }
 `
 

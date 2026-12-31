@@ -31,6 +31,7 @@ import {
   isKeyEventInInput,
   textDirection,
 } from './util.js'
+import {DATE_FORMATS_ENDPOINT_MIN_VERSION} from './date.js'
 
 import {appStateUpdatePermissions, getInitialAppState} from './appState.js'
 import {HistoryPoller, historyNotifications} from './historyPoller.js'
@@ -70,10 +71,15 @@ import './components/GrampsjsUpdateAvailable.js'
 import './components/GrampsjsUpgradeDb.js'
 import './components/GrampsjsObjectLink.js'
 import './components/GrampsjsObjectPreview.js'
+import './components/GrampsjsPluginObjectPicker.js'
 import '@material/web/dialog/dialog.js'
 import {sharedStyles} from './SharedStyles.js'
 import {applyScheme, DEFAULT_PRIMARY, DEFAULT_SECONDARY} from './theme.js'
-import {handleOIDCCallback, handleOIDCComplete} from './oidc.js'
+import {
+  handleOIDCCallback,
+  handleOIDCComplete,
+  rememberReturnPath,
+} from './oidc.js'
 import {
   getTriedPlugins,
   isStillAllowed,
@@ -81,6 +87,8 @@ import {
   loadTreePlugins,
   pluginCodeMayRun,
 } from './plugins/loader.js'
+import {setPluginsSettled} from './plugins/registry.js'
+import {connectPluginConfig} from './plugins/pluginConfig.js'
 import {CONSENT_STORAGE_KEY, getConsent} from './plugins/install.js'
 
 const MINIMUM_API_VERSION = '3.24.0'
@@ -116,8 +124,7 @@ export class GrampsJs extends LitElement {
     this.loadingState = LOADING_STATE_INITIAL
     this._homePersonDetails = {}
     this._homePersonMissing = false
-    this._homePersonFetchingId = null
-    this._homePersonLoadedId = null
+    this._homePersonRequest = null
     // the tree for which the home person was looked up from the user's link
     this._linkedHomePersonTree = null
     // counts the lookups of the linked person; only the latest one applies
@@ -295,6 +302,9 @@ export class GrampsJs extends LitElement {
       <grampsjs-object-preview
         .appState="${this.appState}"
       ></grampsjs-object-preview>
+      <grampsjs-plugin-object-picker
+        .appState="${this.appState}"
+      ></grampsjs-plugin-object-picker>
     `
   }
 
@@ -506,6 +516,10 @@ export class GrampsJs extends LitElement {
       window.location.href = decision.redirect
     }
     if (decision.navigateTo) {
+      if (decision.view === 'login') {
+        // signing in returns to the page the login view replaces
+        rememberReturnPath(window.location.pathname)
+      }
       window.history.pushState({}, '', decision.navigateTo)
     }
     switch (decision.view) {
@@ -767,7 +781,7 @@ export class GrampsJs extends LitElement {
   }
 
   _loadDbInfo(setReady = true) {
-    this.appState.apiGet('/api/metadata/').then(data => {
+    this.appState.apiGet('/api/metadata/').then(async data => {
       if ('error' in data) {
         if (data.error === 'Network error') {
           this.loadingState = LOADING_STATE_UNAUTHORIZED_NOCONNECTION
@@ -797,6 +811,25 @@ export class GrampsJs extends LitElement {
           this.setPermissions()
           this.loadingState = LOADING_STATE_NO_TREE
           return
+        }
+        const locale = this.appState.settings.lang || 'en'
+        const savedDateFormat = this.appState.settings.dateFormat
+        if (
+          apiVersionAtLeast(
+            this.appState.dbInfo,
+            ...DATE_FORMATS_ENDPOINT_MIN_VERSION
+          ) &&
+          Number.isInteger(savedDateFormat) &&
+          savedDateFormat > 0 &&
+          !this.appState.hasDateFormatOptions(locale)
+        ) {
+          const dateFormats = await this.appState.loadDateFormatOptions(locale)
+          if ('error' in dateFormats) {
+            this._showError(dateFormats.error)
+          } else if (!setReady) {
+            // pages may have fetched their data before the formats were known
+            fireEvent(window, 'date-format:changed')
+          }
         }
         if (setReady) {
           this._setReady()
@@ -880,27 +913,38 @@ export class GrampsJs extends LitElement {
 
   _loadHomePersonInfo() {
     const grampsId = this.appState.settings.homePerson
-    if (!grampsId || grampsId === this._homePersonFetchingId) {
+    const locale = this.appState.settings.lang || 'en'
+    const current = this._homePersonRequest
+    if (!grampsId) {
+      this._homePersonRequest = null
       return
     }
-    this._homePersonFetchingId = grampsId
+    if (
+      current?.pending &&
+      current.grampsId === grampsId &&
+      current.locale === locale
+    ) {
+      return
+    }
+    const request = {grampsId, locale, pending: true}
+    this._homePersonRequest = request
     this._homePersonMissing = false
     this.appState
       .apiGet(
-        `/api/people/?gramps_id=${grampsId}&profile=self&extend=media_list`
+        `/api/people/?gramps_id=${grampsId}&profile=self&extend=media_list&locale=${locale}`
       )
       .then(data => {
-        if (grampsId !== this._homePersonFetchingId) {
+        // Switching back to a previous language can repeat the same URL.
+        if (request !== this._homePersonRequest) {
           return
         }
-        this._homePersonFetchingId = null
+        request.pending = false
         if ('error' in data) {
           this._showError(data.error)
-          this._homePersonLoadedId = null
+          this._homePersonRequest = null
           this._homePersonDetails = {}
           this._homePersonMissing = true
         } else if ('data' in data) {
-          this._homePersonLoadedId = grampsId
           this._homePersonDetails = data.data[0] ?? {}
           // an empty result means the person no longer exists in the tree
           this._homePersonMissing = data.data.length === 0
@@ -965,6 +1009,7 @@ export class GrampsJs extends LitElement {
       return
     }
     this._pluginsLoading = true
+    connectPluginConfig(this.appState)
     const results = [
       await loadDevPlugin(),
       ...(await loadTreePlugins({
@@ -974,6 +1019,7 @@ export class GrampsJs extends LitElement {
       })),
     ]
     this._pluginsSettled = true
+    setPluginsSettled()
     results
       .filter(result => result?.error)
       .forEach(result => this._showError(`Plugin: ${result.error.message}`))
@@ -1002,6 +1048,9 @@ export class GrampsJs extends LitElement {
         // only from the server's config, so a removed plugin cannot start
         // from a config this browser cached earlier
         this._loadPlugins()
+      } else if (!this._pluginsLoading) {
+        // e.g. offline: a page waiting for a plugin should not wait on
+        setPluginsSettled()
       }
     })
   }
@@ -1177,6 +1226,16 @@ export class GrampsJs extends LitElement {
       if (this._shouldLoadStrings()) {
         this._loadStrings(grampsStrings, this.appState.settings.lang)
       }
+      // Metadata starts the first lookup, possibly before translations arrive.
+      const {lang} = this.appState.i18n
+      if (
+        this._homePersonRequest &&
+        lang !== changed.get('appState')?.i18n?.lang &&
+        lang === this.appState.settings.lang &&
+        lang !== this._homePersonRequest.locale
+      ) {
+        this._loadHomePersonInfo()
+      }
       // Re-run on any path change (covers _loadPage() and internal redirects)
       if (pathChanged) {
         this._updateTitle()
@@ -1261,6 +1320,7 @@ export class GrampsJs extends LitElement {
   }
 
   _handleLogout(e) {
+    const {redirecting = false, expired = false} = e?.detail ?? {}
     this._historyPoller.stop()
     this._linkedPersonGeneration += 1
     this._updateAppState({linkedPerson: null})
@@ -1268,15 +1328,31 @@ export class GrampsJs extends LitElement {
     // On an OIDC logout the browser is about to leave for the identity
     // provider; showing the login view here would re-enter the OIDC flow
     // before that happens (#1325).
-    if (!e?.detail?.redirecting) {
+    if (!redirecting) {
       this.loadingState = LOADING_STATE_UNAUTHORIZED
     }
     this.appState.auth.unpinTree()
     clearMediaCaches()
+    if (redirecting) {
+      return
+    }
     // A plugin's code keeps running until the page loads again, so the next
     // sign-in starts on a fresh page
-    if (this._pluginCodeMayRun && !e?.detail?.redirecting) {
+    const freshPage = this._pluginCodeMayRun
+    if (expired) {
+      // Signing in again returns to the page. The login view remembers it,
+      // and a fresh page starts on /login, which keeps what is remembered.
+      if (freshPage) {
+        rememberReturnPath(window.location.pathname)
+        window.location.href = '/login'
+      }
+    } else if (freshPage) {
       window.location.href = '/'
+    } else {
+      // Signing out ends on the home page, so that the login view replaces
+      // it and not the page the user left
+      window.history.replaceState({}, '', '/')
+      this._loadPage('/')
     }
   }
 
@@ -1316,8 +1392,7 @@ export class GrampsJs extends LitElement {
   _handleSettings() {
     this._updateAppState({settings: getSettings()})
     if (
-      this.appState.settings?.homePerson &&
-      this.appState.settings.homePerson !== this._homePersonLoadedId
+      this.appState.settings.homePerson !== this._homePersonRequest?.grampsId
     ) {
       this._loadHomePersonInfo()
     }

@@ -15,12 +15,14 @@ import {GrampsjsView} from './GrampsjsView.js'
 import '../components/GrampsjsIcon.js'
 import {TREE_CONFIG_PLUGIN_MENU, getTreeId} from '../api.js'
 import {getPlugins, getViews, translate} from '../plugins/registry.js'
+import {removePluginUserConfigs} from '../plugins/pluginConfig.js'
 import {
   canLoadPlugins,
   getWithdrawn,
   loadInstalledPlugin,
 } from '../plugins/loader.js'
 import {
+  arePluginsEnabled,
   fetchIndex,
   findWithdrawal,
   getConsent,
@@ -29,6 +31,7 @@ import {
   hasConsent,
   installPatch,
   isTrustedMirror,
+  localized,
   mirrorName,
   newerReleases,
   removePatch,
@@ -219,7 +222,7 @@ export class GrampsjsViewSettingsPlugins extends GrampsjsView {
 
   get _canInstall() {
     return (
-      !!this._config?.pluginsEnabled && !!this.appState.permissions.canEditTree
+      arePluginsEnabled(this._config) && !!this.appState.permissions.canEditTree
     )
   }
 
@@ -234,6 +237,10 @@ export class GrampsjsViewSettingsPlugins extends GrampsjsView {
   get _menuViews() {
     const shown = this.appState.treeConfig?.[TREE_CONFIG_PLUGIN_MENU]
     return Array.isArray(shown) ? shown : []
+  }
+
+  _localized(plugin, field) {
+    return localized(plugin, field, this.appState.i18n.lang)
   }
 
   _isLoaded(key) {
@@ -318,7 +325,7 @@ export class GrampsjsViewSettingsPlugins extends GrampsjsView {
     return html`
       <div class="plugin">
         <div class="plugin-header">
-          <h4>${entry.name}</h4>
+          <h4>${this._localized(entry, 'name')}</h4>
           ${this._canLoad
             ? html`
                 <label>
@@ -333,7 +340,7 @@ export class GrampsjsViewSettingsPlugins extends GrampsjsView {
               `
             : ''}
         </div>
-        <p>${entry.description}</p>
+        <p>${this._localized(entry, 'description')}</p>
         ${this._renderMeta(entry)}
         ${withdrawn
           ? html`<p class="withdrawn">${this._('Withdrawn')}: ${withdrawn}</p>`
@@ -390,8 +397,10 @@ export class GrampsjsViewSettingsPlugins extends GrampsjsView {
   _renderLoaded({key, manifest}) {
     return html`
       <div class="plugin">
-        <div class="plugin-header"><h4>${manifest.name}</h4></div>
-        <p>${manifest.description}</p>
+        <div class="plugin-header">
+          <h4>${this._localized(manifest, 'name')}</h4>
+        </div>
+        <p>${this._localized(manifest, 'description')}</p>
         <p class="meta">${manifest.version}</p>
         ${this._renderViews(key)}
       </div>
@@ -406,18 +415,18 @@ export class GrampsjsViewSettingsPlugins extends GrampsjsView {
     return html`
       <div class="plugin">
         <div class="plugin-header">
-          <h4>${plugin.name}</h4>
+          <h4>${this._localized(plugin, 'name')}</h4>
           <md-filled-tonal-button
             ?disabled="${!!conflict}"
             @click="${() => this._install(plugin)}"
             >${this._('Install')}</md-filled-tonal-button
           >
         </div>
-        <p>${plugin.description}</p>
+        <p>${this._localized(plugin, 'description')}</p>
         ${this._renderMeta(plugin)}
         ${conflict
           ? html`<p class="meta">
-              ${this._('Conflicts with %s', conflict.name)}
+              ${this._('Conflicts with %s', this._localized(conflict, 'name'))}
             </p>`
           : ''}
       </div>
@@ -428,7 +437,10 @@ export class GrampsjsViewSettingsPlugins extends GrampsjsView {
     return html`
       <md-dialog open @closed="${this._cancelRemoval}">
         <span slot="headline"
-          >${this._('Remove %s?', this._pendingRemoval.name)}</span
+          >${this._(
+            'Remove %s?',
+            this._localized(this._pendingRemoval, 'name')
+          )}</span
         >
         <div slot="content">
           <p>${this._('It is removed for everyone in this tree.')}</p>
@@ -625,6 +637,7 @@ export class GrampsjsViewSettingsPlugins extends GrampsjsView {
       return
     }
     this._setUserConsent(entry.id, null)
+    removePluginUserConfigs(entry.key)
     if (this._isLoaded(entry.key)) {
       this._reload()
     }

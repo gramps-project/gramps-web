@@ -14,6 +14,8 @@ import './GrampsjsFormEventRef.js'
 import './GrampsjsFormEditEventInContext.js'
 import './GrampsjsFormNewEvent.js'
 import './GrampsjsObjectForm.js'
+import './GrampsjsRefDetails.js'
+import {refLists} from './refCounts.js'
 
 /*
 The ref to the event at index `j`, matched by handle and occurrence, since
@@ -68,6 +70,7 @@ export class GrampsjsEvents extends GrampsjsEditableList {
     this.hideAge = false
     this.hasAdd = false
     this.hasShare = true
+    this.shareTitle = 'Share an existing event'
     this.hasReorder = true
     this.listProp = 'event_ref_list'
     this.defaultRole = 'Primary'
@@ -76,8 +79,7 @@ export class GrampsjsEvents extends GrampsjsEditableList {
 
   row(obj, i) {
     const j = this.data.indexOf(obj)
-    const objProfile = {...obj, profile: this.profile[j]}
-    const typeKey = typeof obj.type === 'string' ? obj.type : obj.type?.value
+    const age = this.profile[j]?.age
     return html`
       <md-list-item
         type="${this.edit ? 'button' : 'link'}"
@@ -99,27 +101,29 @@ export class GrampsjsEvents extends GrampsjsEditableList {
             ? fireEvent(this, 'grampsjs-events:place-hover', {handle: null})
             : undefined}"
       >
-        ${this._getPrimaryText(objProfile)}
-        ${renderPrivacyIcon(
-          rowPrivacy(obj, eventRefAt(this.data, this.eventRef, j)),
-          this.appState
-        )}
-        <span slot="supporting-text"
-          >${this._getSecondaryText(objProfile)}</span
-        >
-        ${renderIcon(
-          {object: obj, object_type: 'event'},
-          'start',
-          eventTypeIconPath[typeKey] || null
-        )}
-        ${!this.hideAge &&
-        objProfile.profile?.age &&
-        /\d/.test(objProfile.profile.age)
-          ? html`<span slot="trailing-supporting-text"
-              >${objProfile.profile.age}</span
-            >`
+        ${this._rowContent(obj, j)}
+        ${!this.hideAge && age && /\d/.test(age)
+          ? html`<span slot="trailing-supporting-text">${age}</span>`
           : ''}
       </md-list-item>
+    `
+  }
+
+  _rowContent(obj, j) {
+    const objProfile = {...obj, profile: this.profile[j]}
+    const typeKey = typeof obj.type === 'string' ? obj.type : obj.type?.value
+    return html`
+      ${this._getPrimaryText(objProfile)}
+      ${renderPrivacyIcon(
+        rowPrivacy(obj, eventRefAt(this.data, this.eventRef, j)),
+        this.appState
+      )}
+      <span slot="supporting-text">${this._getSecondaryText(objProfile)}</span>
+      ${renderIcon(
+        {object: obj, object_type: 'event'},
+        'start',
+        eventTypeIconPath[typeKey] || null
+      )}
     `
   }
 
@@ -198,7 +202,7 @@ export class GrampsjsEvents extends GrampsjsEditableList {
         @object:cancel="${this._handleDialogCancel}"
         .appState="${this.appState}"
         objType="${this.objType}"
-        dialogTitle=${this._('Share an existing event')}
+        dialogTitle=${this._(this.shareTitle)}
       >
       </grampsjs-form-eventref>
     `
@@ -298,6 +302,14 @@ export class GrampsjsEvents extends GrampsjsEditableList {
 
   _handleDialogCancel() {
     this.dialogContent = ''
+  }
+
+  _removalDetails(i) {
+    return refLists(eventRefAt(this.data, this.eventRef, i))
+  }
+
+  _removalSummary(i) {
+    return this._rowContent(this.data[i], i)
   }
 
   _handleDelete() {
