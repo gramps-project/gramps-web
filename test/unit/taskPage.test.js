@@ -23,6 +23,10 @@ vi.mock('../../src/components/GrampsjsEditor.js', () => {
       focusAt(pos) {
         this.focusedAt = pos
       }
+
+      discardDraft() {
+        this.discarded = true
+      }
     }
   )
   return {}
@@ -252,6 +256,55 @@ describe('clicking the description', () => {
   it('does nothing for viewers', async () => {
     const el = await mount(source({notes: [note]}), {canEdit: false})
     expect($(el, '.description')).toBeNull()
+  })
+})
+
+describe('a click outside the description editor', () => {
+  const note = {handle: 'n1', text: {string: 'Look in 1900'}}
+
+  async function editing() {
+    const el = await mount(source({notes: [note]}))
+    el.saveNote = vi.fn(async () => true)
+    $(el, '#btn-edit-note').click()
+    await el.updateComplete
+    const editor = $(el, '#task-note-editor')
+    editor.data = note.text
+    return {el, editor}
+  }
+
+  const pointerdown = target =>
+    target.dispatchEvent(
+      new Event('pointerdown', {bubbles: true, composed: true})
+    )
+
+  it('closes an unchanged text without saving', async () => {
+    const {el, editor} = await editing()
+    pointerdown(document.body)
+    await el.updateComplete
+    expect(editor.discarded).toBe(true)
+    expect(el.saveNote).not.toHaveBeenCalled()
+    expect($(el, '#task-note-editor')).toBeNull()
+  })
+
+  it('saves a changed text', async () => {
+    const {el, editor} = await editing()
+    editor.data = {string: 'Look in 1910'}
+    pointerdown(document.body)
+    await vi.waitFor(() => expect($(el, '#task-note-editor')).toBeNull())
+    expect(el.saveNote).toHaveBeenCalledWith({
+      ...note,
+      text: {string: 'Look in 1910'},
+    })
+  })
+
+  it('leaves clicks in the editor and its buttons alone', async () => {
+    const {el, editor} = await editing()
+    editor.data = {string: 'Look in 1910'}
+    pointerdown(editor)
+    pointerdown($(el, '#btn-cancel-note'))
+    await el.updateComplete
+    expect(el.saveNote).not.toHaveBeenCalled()
+    expect($(el, '#task-note-editor')).not.toBeNull()
   })
 })
 

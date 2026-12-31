@@ -195,6 +195,36 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     this._dialogContent = ''
   }
 
+  connectedCallback() {
+    super.connectedCallback()
+    document.addEventListener('pointerdown', this._handleOutsideClick, true)
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('pointerdown', this._handleOutsideClick, true)
+    super.disconnectedCallback()
+  }
+
+  // A click outside the description editor ends editing, like a click
+  // outside the title: an unchanged text closes, a changed one is saved.
+  // Switching to another window is no click, so it saves nothing.
+  _handleOutsideClick = e => {
+    if (!this._editingNote || this._savingNote) {
+      return
+    }
+    const editor = this.renderRoot.querySelector('grampsjs-editor')
+    const controls = this.renderRoot.getElementById('note-controls')
+    const path = e.composedPath()
+    if (!editor || path.includes(editor) || path.includes(controls)) {
+      return
+    }
+    if (JSON.stringify(editor.data) === JSON.stringify(this._noteText)) {
+      this._handleCancelNote()
+    } else {
+      this._handleSaveNote()
+    }
+  }
+
   // A task opens with its description in the editor if there is an
   // unsaved draft of it, e.g. after leaving the page while editing. The
   // editor restores the draft and offers to discard it.
@@ -447,7 +477,7 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
               .initialData=${this._noteText}
               .appState="${this.appState}"
             ></grampsjs-editor>
-            <div class="controls">
+            <div class="controls" id="note-controls">
               <md-icon-button
                 class="edit"
                 id="btn-save-note"
