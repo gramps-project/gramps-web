@@ -1,5 +1,5 @@
 import {html, css, LitElement, nothing} from 'lit'
-import {mdiCheck, mdiClose, mdiContentSave, mdiDelete, mdiPencil} from '@mdi/js'
+import {mdiCheck, mdiClose, mdiDelete, mdiPencil} from '@mdi/js'
 import {
   PRIORITY_ICONS,
   TASK_PRIORITIES,
@@ -372,7 +372,7 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
                 @click="${this._handleSaveNote}"
               >
                 <grampsjs-icon
-                  path="${mdiContentSave}"
+                  path="${mdiCheck}"
                   color="var(--mdc-theme-secondary)"
                 ></grampsjs-icon>
               </md-icon-button>
