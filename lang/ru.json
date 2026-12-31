@@ -483,7 +483,7 @@
     "Linked %s": "Подключен %s",
     "This sign-in is already linked to another account.": "Этот способ входа уже подключён к другой учётной записи.",
     "Linking failed.": "Не удалось подключить.",
-    "Unlinked %s": "Отключен %s",
+    "Unlinked %s": "Ссылка на %s удалена",
     "Advanced filter": "Расширенный фильтр",
     "The filter is edited in the advanced filter.": "Этот фильтр редактируется в расширенном фильтре.",
     "All conditions": "Все условия",
@@ -593,5 +593,12 @@
     "Central Person": "Центральное лицо",
     "Grandparents": "Дедушки и бабушки",
     "Great-grandparents": "Прадедушки и прабабушки",
-    "Ancestors, generation %s": "Предки, поколение %s"
+    "Ancestors, generation %s": "Предки, поколение %s",
+    "Date format": "Формат даты",
+    "The information below applies to the association with this person.": "Информация ниже относится к связи с этим лицом.",
+    "The information below applies to this repository for this source.": "Информация ниже относится к этому хранилищу для данного источника.",
+    "This will be removed from the list:": "Это будет удалено из списка:",
+    "Attributes listed below will be deleted.": "Перечисленные ниже атрибуты будут удалены.",
+    "Citations and notes listed below will be unlinked.": "Связи с указанными ниже цитатами и заметками будут удалены.",
+    "Participant": "Участник"
 }
