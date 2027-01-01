@@ -1,3 +1,5 @@
+import {displayProfile} from '../../personName.js'
+
 // Index of the people returned by the people endpoint with
 // `extend=primary_parent_family,family_list`, and optionally
 // `parent_family_list`, and of the families they refer to.
@@ -6,7 +8,9 @@ export class FamilyGraph {
     this._people = new Map()
     this._peopleByGrampsId = new Map()
     this._families = new Map()
-    for (const person of people) {
+    for (const record of people) {
+      const profile = displayProfile(record)
+      const person = profile === record.profile ? record : {...record, profile}
       this._people.set(person.handle, person)
       if (!this._peopleByGrampsId.has(person.gramps_id)) {
         this._peopleByGrampsId.set(person.gramps_id, person)

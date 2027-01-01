@@ -8,6 +8,7 @@ import {
   tagsColumn,
 } from './GrampsjsViewObjectsBase.js'
 import {prettyTimeDiffTimestamp, personFilter, filterCounts} from '../util.js'
+import {displayProfile, groupPatronymics} from '../personName.js'
 import {placeDisplayText} from '../placeDisplay.js'
 import {
   associationsFilter,
@@ -48,7 +49,9 @@ export class GrampsjsViewPeople extends GrampsjsViewObjectsBase {
   get _fetchUrl() {
     return `/api/people/?locale=${
       this.appState.i18n.lang || 'en'
-    }&profile=self,age&precision=1&keys=gramps_id,profile,change,handle,private,extended&extend=tag_list`
+    }&profile=self,age&precision=1&keys=gramps_id,profile,change,handle,private,extended${
+      groupPatronymics() ? ',primary_name' : ''
+    }&extend=tag_list`
   }
 
   // eslint-disable-next-line class-methods-use-this
@@ -63,13 +66,14 @@ export class GrampsjsViewPeople extends GrampsjsViewObjectsBase {
 
   // eslint-disable-next-line class-methods-use-this
   _formatRow(row) {
+    const profile = displayProfile(row)
     const birthDate = row?.profile?.birth?.date
     const deathDate = row?.profile?.death?.date
     const age = row?.profile?.death?.age ?? ''
     return {
       grampsId: row.gramps_id,
-      surname: row?.profile?.name_surname,
-      given: row?.profile?.name_given,
+      surname: profile?.name_surname,
+      given: profile?.name_given,
       birth: birthDate,
       birthPlace: placeDisplayText(row?.profile?.birth),
       death: deathDate,
