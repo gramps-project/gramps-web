@@ -14,6 +14,10 @@ vi.mock('../../src/components/GrampsjsEditor.js', stub('grampsjs-editor'))
 vi.mock('../../src/components/GrampsjsGallery.js', stub('grampsjs-gallery'))
 vi.mock('../../src/components/GrampsjsTags.js', stub('grampsjs-tags'))
 vi.mock(
+  '../../src/components/GrampsjsReferences.js',
+  stub('grampsjs-references')
+)
+vi.mock(
   '../../src/components/GrampsjsConnectedNote.js',
   stub('grampsjs-connected-note')
 )
@@ -200,6 +204,25 @@ describe('task page for editors', () => {
     $(el, '#btn-done-gallery').click()
     await el.updateComplete
     expect($(el, 'grampsjs-gallery')).toBeNull()
+  })
+})
+
+describe('task page references', () => {
+  it('lists the objects that refer to the task', async () => {
+    const data = source()
+    const citation = {handle: 'c1', gramps_id: 'C0001'}
+    data.extended.backlinks = {citation: [citation]}
+    data.profile = {references: {citation: [{}]}}
+    const el = await mount(data, {canEdit: false})
+    expect(headings(el)).toContain('References')
+    const refs = $(el, 'grampsjs-references')
+    expect(refs.data).toEqual([{citation: [citation]}])
+    expect(refs.profile).toEqual({citation: [{}]})
+  })
+
+  it('has no section without references', async () => {
+    const el = await mount(source(), {canEdit: false})
+    expect($(el, 'grampsjs-references')).toBeNull()
   })
 })
 

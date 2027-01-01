@@ -23,6 +23,7 @@ import './GrampsjsFormNewTag.js'
 import './GrampsjsIcon.js'
 import './GrampsjsImg.js'
 import './GrampsjsGallery.js'
+import './GrampsjsReferences.js'
 import './GrampsjsTags.js'
 import './GrampsjsTooltip.js'
 import './GrampsjsNoteContent.js'
@@ -142,7 +143,8 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       ${this.canEdit ? this._renderPageActions() : ''}
       ${this.canEdit ? this._renderDropdowns() : this._renderProperties()}
       ${this._renderDescription()} ${this._renderAttachments()}
-      ${this._renderTags()} ${this._renderDeleteDialog()} ${this._dialogContent}
+      ${this._renderReferences()} ${this._renderTags()}
+      ${this._renderDeleteDialog()} ${this._dialogContent}
     `
   }
 
@@ -440,6 +442,22 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
             </div>
           `
         : ''}
+    `
+  }
+
+  // the objects that refer to the task, like on the pages of other objects
+  _renderReferences() {
+    const backlinks = this.source?.extended?.backlinks ?? {}
+    if (Object.keys(backlinks).length === 0) {
+      return ''
+    }
+    return html`
+      <div class="section-heading"><h3>${this._('References')}</h3></div>
+      <grampsjs-references
+        .appState="${this.appState}"
+        .data=${[backlinks]}
+        .profile=${this.source?.profile?.references ?? {}}
+      ></grampsjs-references>
     `
   }
 
