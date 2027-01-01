@@ -25,6 +25,9 @@ const _forbiddenReportOptions = {
   familylines_graph: ['incimages', 'imageonside', 'imagesize'],
 }
 
+// Options for the person or family that the filter of a report refers to
+const _centerOptions = ['pid', 'family_id']
+
 export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
     return [
@@ -101,6 +104,9 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
       optionsDict: {type: Array},
       optionsHelp: {type: Array},
       optionsLabels: {type: Object},
+      // names of the filters by option, with %s for the center person or
+      // family; not sent by older backends
+      optionsFilterNames: {type: Object},
       // translations of the option labels, help texts and choices, by original
       strings: {type: Object},
       _options: {type: Object},
@@ -113,6 +119,7 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
     this.optionsDict = []
     this.optionsHelp = []
     this.optionsLabels = {}
+    this.optionsFilterNames = {}
     this.strings = {}
     this._options = {}
   }
@@ -141,6 +148,11 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
       this.renderRoot
         .querySelectorAll('md-filled-select')
         .forEach(select => select.updateValueAndDisplayText?.())
+    } else if (changed.has('_options')) {
+      // The filter names contain the center person.
+      this.renderRoot
+        .querySelector('md-filled-select#filter')
+        ?.updateValueAndDisplayText?.()
     }
   }
 
@@ -153,7 +165,21 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
       ..._forbiddenOptions,
       ...(_forbiddenReportOptions[this.reportId] ?? []),
     ]
-    return Object.keys(this.optionsDict).filter(key => !forbidden.includes(key))
+    const keys = Object.keys(this.optionsDict).filter(
+      key => !forbidden.includes(key)
+    )
+    const center = this._centerOption()
+    if (!center || !keys.includes('filter')) {
+      return keys
+    }
+    // The filter refers to the center person, so that comes right above it.
+    return keys
+      .filter(key => key !== center)
+      .flatMap(key => (key === 'filter' ? [center, key] : [key]))
+  }
+
+  _centerOption() {
+    return _centerOptions.find(key => key in this.optionsDict)
   }
 
   _optionType(key) {
@@ -187,6 +213,15 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
         if (uiLanguage) {
           return uiLanguage
         }
+      }
+      // The filter names of an older backend contain its default person.
+      const homePerson = this.appState?.settings?.homePerson
+      if (
+        key === 'pid' &&
+        values.includes(homePerson) &&
+        (!('filter' in this.optionsDict) || this.optionsFilterNames?.filter)
+      ) {
+        return homePerson
       }
       if (values.includes(`${val}`)) {
         return `${val}`
@@ -261,13 +296,18 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
   }
 
   _renderArrayOption(key) {
+    const centerName = this.optionsFilterNames?.[key] ? this._centerName() : ''
     return html`
       <div class="option">
         <span class="label">${this._label(key)}</span>
         <span class="form">
           <md-filled-select id="${key}" @change="${this._handleSelect}">
             ${this.optionsHelp[key][2].map(item =>
-              this._renderSelectItem(item, this._options[key])
+              this._renderSelectItem(
+                item,
+                this._options[key],
+                this._filterName(key, item, centerName)
+              )
             )}
           </md-filled-select>
         </span>
@@ -297,15 +337,49 @@ export class GrampsjsReportOptions extends GrampsjsAppStateMixin(LitElement) {
   }
 
   // eslint-disable-next-line class-methods-use-this
-  _renderSelectItem(key, value) {
+  _renderSelectItem(key, value, labelOverride) {
     const itemValue = reportSelectItemValue(key)
     const selected = itemValue === value
-    const label = reportSelectItemLabel(key, item => this._t(item))
+    const label =
+      labelOverride || reportSelectItemLabel(key, item => this._t(item))
     return html`
       <md-select-option value="${itemValue}" ?selected=${selected}>
         <div slot="headline">${label}</div>
       </md-select-option>
     `
+  }
+
+  // The name of the selected center person or family, as Gramps shows it in
+  // the names of the filters
+  _centerName() {
+    const center = this._centerOption()
+    const id = this._options[center]
+    const choice = this.optionsHelp[center]?.[2]?.find(
+      item => reportSelectItemValue(item) === id
+    )
+    if (!choice) {
+      return ''
+    }
+    const label = reportSelectItemLabel(choice)
+    if (center === 'pid') {
+      return label || id
+    }
+    // Unknown parents leave a comma at the start or end.
+    const parents = label.replace(/^[,\s]+|[,\s]+$/g, '')
+    return parents ? `${parents} (${id})` : id
+  }
+
+  // The name of a filter with the selected center person or family. The choice
+  // itself always contains the default one of the backend.
+  _filterName(key, choice, centerName) {
+    const name = this.optionsFilterNames?.[key]?.[reportSelectItemValue(choice)]
+    if (!centerName || !name?.includes('%s')) {
+      return ''
+    }
+    // _() would fill the placeholder itself
+    const text =
+      this.strings?.[name] ?? this.appState?.i18n?.strings?.[name] ?? name
+    return text.replace('%s', () => centerName)
   }
 
   _handleSwitch(e) {

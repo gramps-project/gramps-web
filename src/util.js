@@ -116,9 +116,10 @@ function reportChoiceText(choice) {
     : ''
 }
 
-// The texts of a report that the form shows: its description and the label,
-// help text and choices of each option. Report options come from Gramps and
-// its addons, so their translations are loaded with the report.
+// The texts of a report that the form shows: its description, the label, help
+// text and choices of each option, and the names of its filters. Report options
+// come from Gramps and its addons, so their translations are loaded with the
+// report.
 export function reportTexts(report) {
   const help = Object.values(report?.options_help ?? {})
   const texts = [
@@ -128,6 +129,9 @@ export function reportTexts(report) {
     ...help
       .flatMap(item => (Array.isArray(item?.[2]) ? item[2] : []))
       .map(reportChoiceText),
+    ...Object.values(report?.options_filter_names ?? {})
+      .flat()
+      .filter(name => name !== '%s'),
   ]
   return [...new Set(texts.filter(text => typeof text === 'string' && text))]
 }
