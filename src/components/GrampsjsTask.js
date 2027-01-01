@@ -23,6 +23,7 @@ import './GrampsjsFormNewTag.js'
 import './GrampsjsIcon.js'
 import './GrampsjsImg.js'
 import './GrampsjsGallery.js'
+import './GrampsjsObjectRevisions.js'
 import './GrampsjsTags.js'
 import './GrampsjsTooltip.js'
 import './GrampsjsNoteContent.js'
@@ -142,7 +143,8 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
       ${this.canEdit ? this._renderPageActions() : ''}
       ${this.canEdit ? this._renderDropdowns() : this._renderProperties()}
       ${this._renderDescription()} ${this._renderAttachments()}
-      ${this._renderTags()} ${this._renderDeleteDialog()} ${this._dialogContent}
+      ${this._renderTags()} ${this._renderRevisions()}
+      ${this._renderDeleteDialog()} ${this._dialogContent}
     `
   }
 
@@ -460,6 +462,23 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         .appState="${this.appState}"
         @tag:new="${this._handleNewTag}"
       ></grampsjs-tags>
+    `
+  }
+
+  // the changes of the task, for the users who see them on the pages of other
+  // objects as well
+  _renderRevisions() {
+    if (!this.appState?.permissions?.canViewPrivate) {
+      return ''
+    }
+    return html`
+      <div class="section-heading"><h3>${this._('Revisions')}</h3></div>
+      <grampsjs-object-revisions
+        .appState="${this.appState}"
+        objClass="Source"
+        handle="${this.source.handle}"
+        lastChange="${this.source.change ?? 0}"
+      ></grampsjs-object-revisions>
     `
   }
 
