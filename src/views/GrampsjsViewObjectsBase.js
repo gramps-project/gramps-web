@@ -426,7 +426,7 @@ export class GrampsjsViewObjectsBase extends GrampsjsStaleDataMixin(
               ?disabled="${this._selectingAll}"
               @click="${this._selectAllMatching}"
             >
-              ${this._('_Select All')} (${this._totalCount})
+              ${this._('_Select All')} (${this._matchCount})
             </md-text-button>`
           : ''}
         <md-filled-select
@@ -999,7 +999,7 @@ export class GrampsjsViewObjectsBase extends GrampsjsStaleDataMixin(
     this._cancelSelectAll()
     this._allMatchingRows = null
     this._selectedHandles = indices
-      .map(i => this._rawData[i]?.handle)
+      .map(i => this._pageRows[i]?.handle)
       .filter(Boolean)
   }
 
@@ -1049,6 +1049,16 @@ export class GrampsjsViewObjectsBase extends GrampsjsStaleDataMixin(
     return `&rules=${encodeURIComponent(JSON.stringify({rules: filters}))}`
   }
 
+  // The rows on the current page
+  get _pageRows() {
+    return this._rawData
+  }
+
+  // The number of objects on all pages
+  get _matchCount() {
+    return this._totalCount
+  }
+
   // The URL of all objects matching the filters, with the keys needed to
   // delete them
   get _selectAllUrl() {
@@ -1059,9 +1069,9 @@ export class GrampsjsViewObjectsBase extends GrampsjsStaleDataMixin(
   get _canSelectAllMatching() {
     return (
       !this._allMatchingRows &&
-      this._rawData.length > 0 &&
-      this._selectedHandles.length === this._rawData.length &&
-      this._totalCount > this._rawData.length
+      this._pageRows.length > 0 &&
+      this._selectedHandles.length === this._pageRows.length &&
+      this._matchCount > this._pageRows.length
     )
   }
 
@@ -1102,6 +1112,10 @@ export class GrampsjsViewObjectsBase extends GrampsjsStaleDataMixin(
     const url = this._fullUrl
     this._oldUrl = url
     this.appState.apiGet(url).then(data => {
+      // a later request has replaced this one
+      if (url !== this._oldUrl) {
+        return
+      }
       this.loading = false
       if ('data' in data) {
         this._errorMessage = ''
