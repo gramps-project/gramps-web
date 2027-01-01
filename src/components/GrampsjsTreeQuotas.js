@@ -10,6 +10,10 @@ function _getProgress(usage, quota) {
   if (usage === undefined || quota === undefined) {
     return 0
   }
+  // nothing is allowed, so the limit is always reached
+  if (quota === 0) {
+    return 1
+  }
   if (usage === 0) {
     return 0
   }
@@ -62,6 +66,18 @@ export class GrampsjsTreeQuotas extends GrampsjsConnectedComponent {
     ]
   }
 
+  static get properties() {
+    return {
+      // the user's own tree if empty
+      treeId: {type: String},
+    }
+  }
+
+  constructor() {
+    super()
+    this.treeId = ''
+  }
+
   renderContent() {
     const {data} = this._data
     if (!data) {
@@ -73,7 +89,7 @@ export class GrampsjsTreeQuotas extends GrampsjsConnectedComponent {
         : data.usage_people
     const quotaPeople =
       'quota_people' in data
-        ? data.quota_people || html`&infin;`
+        ? data.quota_people ?? html`&infin;`
         : this._('Unknown')
     const usageMedia =
       data.usage_media === undefined || data.usage_media === null
@@ -88,7 +104,7 @@ export class GrampsjsTreeQuotas extends GrampsjsConnectedComponent {
         ? this._('Unknown')
         : data.usage_ai
     const quotaAi =
-      'quota_ai' in data ? data.quota_ai || html`&infin;` : this._('Unknown')
+      'quota_ai' in data ? data.quota_ai ?? html`&infin;` : this._('Unknown')
     const progressPeople = _getProgress(data.usage_people, data.quota_people)
     const progressMedia = _getProgress(data.usage_media, data.quota_media)
     const progressAi = _getProgress(data.usage_ai, data.quota_ai)
@@ -114,7 +130,7 @@ export class GrampsjsTreeQuotas extends GrampsjsConnectedComponent {
             (&hairsp;${usageMedia}&thinsp;/&thinsp;${quotaMedia}&hairsp;)
           </td>
         </tr>
-        ${'usage_ai' in data
+        ${'usage_ai' in data && this.appState.dbInfo?.server?.chat
           ? html`
               <tr>
                 <th>${this._('Chat messages')}</th>
@@ -159,9 +175,8 @@ export class GrampsjsTreeQuotas extends GrampsjsConnectedComponent {
     `
   }
 
-  // eslint-disable-next-line class-methods-use-this
   getUrl() {
-    return '/api/trees/-'
+    return `/api/trees/${this.treeId || '-'}`
   }
 }
 
