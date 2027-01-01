@@ -1,5 +1,5 @@
 import {html, css, LitElement, nothing} from 'lit'
-import {mdiCheck, mdiClose, mdiContentSave, mdiDelete, mdiPencil} from '@mdi/js'
+import {mdiCheck, mdiClose, mdiDelete, mdiPencil} from '@mdi/js'
 import {
   PRIORITY_ICONS,
   TASK_PRIORITIES,
@@ -28,10 +28,72 @@ import './GrampsjsTooltip.js'
 import './GrampsjsNoteContent.js'
 import './GrampsjsConnectedNote.js'
 import {GrampsjsAppStateMixin} from '../mixins/GrampsjsAppStateMixin.js'
+import {getDraft} from '../api.js'
 import {fireEvent, objectIconPath} from '../util.js'
 
 // A task, edited in place by editors. Empty sections are hidden from
 // viewers; editors see their headings with the button that fills them.
+const EMPTY_TEXT = {_class: 'StyledText', string: '', tags: []}
+
+// The caret position of a click as a DOM node and offset, also inside
+// shadow roots, or null if the browser can't tell
+function caretAtPoint(e, path) {
+  const shadowRoots = path.map(el => el.shadowRoot).filter(Boolean)
+  if (document.caretPositionFromPoint) {
+    const pos = document.caretPositionFromPoint(e.clientX, e.clientY, {
+      shadowRoots,
+    })
+    return pos ? {node: pos.offsetNode, offset: pos.offset} : null
+  }
+  const range = document.caretRangeFromPoint?.(e.clientX, e.clientY)
+  return range ? {node: range.startContainer, offset: range.startOffset} : null
+}
+
+// The code-point position in `string` after the rendered text `before`.
+// The rendered text breaks lines differently than the note text, so
+// characters other than whitespace are counted. A position after a space
+// goes after the space.
+export function notePosition(before, string) {
+  const chars = Array.from(string)
+  let count = Array.from(before.replace(/\s/gu, '')).length
+  let pos = 0
+  while (pos < chars.length && count > 0) {
+    if (!/\s/u.test(chars[pos])) {
+      count -= 1
+    }
+    pos += 1
+  }
+  if (/\s$/u.test(before)) {
+    while (pos < chars.length && /\s/u.test(chars[pos])) {
+      pos += 1
+    }
+  }
+  return pos
+}
+
+// The code-point position in the note text of a click on the rendered note,
+// or the end of the text if the browser can't tell
+function clickedTextPosition(e, path, note) {
+  const string = note?.text?.string ?? ''
+  const caret = caretAtPoint(e, path)
+  if (caret === null || caret.node.nodeType !== Node.TEXT_NODE) {
+    return Array.from(string).length
+  }
+  const walker = document.createTreeWalker(
+    caret.node.getRootNode(),
+    NodeFilter.SHOW_TEXT
+  )
+  let before = ''
+  while (walker.nextNode()) {
+    if (walker.currentNode === caret.node) {
+      before += caret.node.nodeValue.slice(0, caret.offset)
+      break
+    }
+    before += walker.currentNode.nodeValue
+  }
+  return notePosition(before, string)
+}
+
 export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
   static get styles() {
     return [
@@ -90,6 +152,19 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         .controls {
           margin: 0.7em 0;
         }
+
+        .description {
+          cursor: text;
+          border-radius: 8px;
+          margin: 0 -8px;
+          padding: 0 8px;
+        }
+
+        .description:hover {
+          background-color: var(
+            --grampsjs-editable-title-hover-background-color
+          );
+        }
       `,
     ]
   }
@@ -118,6 +193,62 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
     this._editingGallery = false
     this._showDeleteDialog = false
     this._dialogContent = ''
+  }
+
+  connectedCallback() {
+    super.connectedCallback()
+    document.addEventListener('pointerdown', this._handleOutsideClick, true)
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('pointerdown', this._handleOutsideClick, true)
+    super.disconnectedCallback()
+  }
+
+  // A click outside the description editor ends editing, like a click
+  // outside the title: an unchanged text closes, a changed one is saved.
+  // Switching to another window is no click, so it saves nothing.
+  _handleOutsideClick = e => {
+    if (!this._editingNote || this._savingNote) {
+      return
+    }
+    const editor = this.renderRoot.querySelector('grampsjs-editor')
+    const controls = this.renderRoot.getElementById('note-controls')
+    const path = e.composedPath()
+    if (!editor || path.includes(editor) || path.includes(controls)) {
+      return
+    }
+    if (JSON.stringify(editor.data) === JSON.stringify(this._noteText)) {
+      this._handleCancelNote()
+    } else {
+      this._handleSaveNote()
+    }
+  }
+
+  // A task opens with its description in the editor if there is an
+  // unsaved draft of it, e.g. after leaving the page while editing. The
+  // editor restores the draft and offers to discard it.
+  willUpdate(changed) {
+    const id = this.source?.gramps_id
+    if (changed.has('source') && id && id !== this._draftCheckedFor) {
+      this._draftCheckedFor = id
+      this._editingNote = this.canEdit && this._hasNoteDraft(id)
+    }
+  }
+
+  // Same conditions as the editor's for restoring a draft
+  _hasNoteDraft(id) {
+    const draft = getDraft(`task:${id}:task-note-editor`)
+    const initial = JSON.stringify(this._noteText)
+    return Boolean(
+      draft?.data &&
+        JSON.stringify(draft.data) !== initial &&
+        (draft.base === undefined || JSON.stringify(draft.base) === initial)
+    )
+  }
+
+  get _noteText() {
+    return taskNote(this.source)?.text ?? EMPTY_TEXT
   }
 
   get canEdit() {
@@ -343,14 +474,10 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
         ? html`
             <grampsjs-editor
               id="task-note-editor"
-              .initialData=${note?.text ?? {
-                _class: 'StyledText',
-                string: '',
-                tags: [],
-              }}
+              .initialData=${this._noteText}
               .appState="${this.appState}"
             ></grampsjs-editor>
-            <div class="controls">
+            <div class="controls" id="note-controls">
               <md-icon-button
                 class="edit"
                 id="btn-save-note"
@@ -359,7 +486,7 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
                 @click="${this._handleSaveNote}"
               >
                 <grampsjs-icon
-                  path="${mdiContentSave}"
+                  path="${mdiCheck}"
                   color="var(--mdc-theme-secondary)"
                 ></grampsjs-icon>
               </md-icon-button>
@@ -386,13 +513,41 @@ export class GrampsjsTask extends GrampsjsAppStateMixin(LitElement) {
             </div>
           `
         : ''}
-      ${note && !this._editingNote
-        ? html`<grampsjs-connected-note
-            handle="${note.handle}"
-            .appState="${this.appState}"
-          ></grampsjs-connected-note>`
-        : ''}
+      ${note && !this._editingNote ? this._renderNote(note) : ''}
     `
+  }
+
+  // For editors, clicking the description edits it, like the pencil in its
+  // heading, which does the same by keyboard
+  _renderNote(note) {
+    const connected = html`<grampsjs-connected-note
+      handle="${note.handle}"
+      .appState="${this.appState}"
+    ></grampsjs-connected-note>`
+    if (!this.canEdit) {
+      return connected
+    }
+    // eslint-disable-next-line lit-a11y/click-events-have-key-events
+    return html`<div class="description" @click="${this._handleNoteClick}">
+      ${connected}
+    </div>`
+  }
+
+  // Clicks on links and buttons, and selecting text, don't start editing.
+  // The cursor goes where the text was clicked.
+  async _handleNoteClick(e) {
+    const path = e.composedPath()
+    const interactive = path.some(el =>
+      ['A', 'BUTTON', 'INPUT'].includes(el.tagName)
+    )
+    const selection = window.getSelection?.()
+    if (interactive || (selection && !selection.isCollapsed)) {
+      return
+    }
+    const pos = clickedTextPosition(e, path, taskNote(this.source))
+    this._handleEditNote()
+    await this.updateComplete
+    await this.renderRoot.querySelector('grampsjs-editor')?.focusAt(pos)
   }
 
   // media are added and removed right away, so editing ends with Done

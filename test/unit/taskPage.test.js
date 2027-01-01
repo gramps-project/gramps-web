@@ -3,6 +3,11 @@ import {describe, it, expect, afterEach, vi} from 'vitest'
 // tippy.js cannot find the tooltip targets in happy-dom
 vi.mock('tippy.js', () => ({default: () => ({setContent() {}})}))
 
+vi.mock('../../src/api.js', async importOriginal => ({
+  ...(await importOriginal()),
+  getDraft: vi.fn(),
+}))
+
 // The page's child components are not under test here
 function stub(name) {
   return () => {
@@ -10,7 +15,22 @@ function stub(name) {
     return {}
   }
 }
-vi.mock('../../src/components/GrampsjsEditor.js', stub('grampsjs-editor'))
+// The editor stub records where it was asked to put the cursor
+vi.mock('../../src/components/GrampsjsEditor.js', () => {
+  customElements.define(
+    'grampsjs-editor',
+    class extends HTMLElement {
+      focusAt(pos) {
+        this.focusedAt = pos
+      }
+
+      discardDraft() {
+        this.discarded = true
+      }
+    }
+  )
+  return {}
+})
 vi.mock('../../src/components/GrampsjsGallery.js', stub('grampsjs-gallery'))
 vi.mock('../../src/components/GrampsjsTags.js', stub('grampsjs-tags'))
 vi.mock(
@@ -35,6 +55,8 @@ if (!HTMLElement.prototype.animate) {
 }
 
 const {GrampsjsViewTask} = await import('../../src/views/GrampsjsViewTask.js')
+const {notePosition} = await import('../../src/components/GrampsjsTask.js')
+const {getDraft} = await import('../../src/api.js')
 
 const mounted = []
 
@@ -200,6 +222,139 @@ describe('task page for editors', () => {
     $(el, '#btn-done-gallery').click()
     await el.updateComplete
     expect($(el, 'grampsjs-gallery')).toBeNull()
+  })
+})
+
+describe('clicking the description', () => {
+  const note = {handle: 'n1', text: {string: 'Look in 1900'}}
+
+  it('starts editing it for editors', async () => {
+    const el = await mount(source({notes: [note]}))
+    $(el, '.description').click()
+    await el.updateComplete
+    expect($(el, '#task-note-editor')).not.toBeNull()
+  })
+
+  // happy-dom has no caret position, so the cursor goes to the end
+  it('puts the cursor in the editor', async () => {
+    const el = await mount(source({notes: [note]}))
+    $(el, '.description').click()
+    await vi.waitFor(() =>
+      expect($(el, '#task-note-editor').focusedAt).toBe(12)
+    )
+  })
+
+  it('leaves links to the browser', async () => {
+    const el = await mount(source({notes: [note]}))
+    const link = document.createElement('a')
+    $(el, '.description').appendChild(link)
+    link.click()
+    await el.updateComplete
+    expect($(el, '#task-note-editor')).toBeNull()
+  })
+
+  it('does nothing for viewers', async () => {
+    const el = await mount(source({notes: [note]}), {canEdit: false})
+    expect($(el, '.description')).toBeNull()
+  })
+})
+
+describe('a click outside the description editor', () => {
+  const note = {handle: 'n1', text: {string: 'Look in 1900'}}
+
+  async function editing() {
+    const el = await mount(source({notes: [note]}))
+    el.saveNote = vi.fn(async () => true)
+    $(el, '#btn-edit-note').click()
+    await el.updateComplete
+    const editor = $(el, '#task-note-editor')
+    editor.data = note.text
+    return {el, editor}
+  }
+
+  const pointerdown = target =>
+    target.dispatchEvent(
+      new Event('pointerdown', {bubbles: true, composed: true})
+    )
+
+  it('closes an unchanged text without saving', async () => {
+    const {el, editor} = await editing()
+    pointerdown(document.body)
+    await el.updateComplete
+    expect(editor.discarded).toBe(true)
+    expect(el.saveNote).not.toHaveBeenCalled()
+    expect($(el, '#task-note-editor')).toBeNull()
+  })
+
+  it('saves a changed text', async () => {
+    const {el, editor} = await editing()
+    editor.data = {string: 'Look in 1910'}
+    pointerdown(document.body)
+    await vi.waitFor(() => expect($(el, '#task-note-editor')).toBeNull())
+    expect(el.saveNote).toHaveBeenCalledWith({
+      ...note,
+      text: {string: 'Look in 1910'},
+    })
+  })
+
+  it('leaves clicks in the editor and its buttons alone', async () => {
+    const {el, editor} = await editing()
+    editor.data = {string: 'Look in 1910'}
+    pointerdown(editor)
+    pointerdown($(el, '#btn-cancel-note'))
+    await el.updateComplete
+    expect(el.saveNote).not.toHaveBeenCalled()
+    expect($(el, '#task-note-editor')).not.toBeNull()
+  })
+})
+
+describe('a draft of the description', () => {
+  const note = {handle: 'n1', text: {string: 'Look in 1900'}}
+  const text = string => ({string})
+
+  afterEach(() => getDraft.mockReset())
+
+  it('opens the editor', async () => {
+    getDraft.mockReturnValue({data: text('Look in 1910'), base: note.text})
+    const el = await mount(source({notes: [note]}))
+    expect(getDraft).toHaveBeenCalledWith('task:S0001:task-note-editor')
+    expect($(el, '#task-note-editor')).not.toBeNull()
+  })
+
+  it('is ignored if the description changed since', async () => {
+    getDraft.mockReturnValue({data: text('Look in 1910'), base: text('Old')})
+    const el = await mount(source({notes: [note]}))
+    expect($(el, '#task-note-editor')).toBeNull()
+  })
+
+  it('is ignored for viewers', async () => {
+    getDraft.mockReturnValue({data: text('Look in 1910'), base: note.text})
+    const el = await mount(source({notes: [note]}), {canEdit: false})
+    expect($(el, '#task-note-editor')).toBeNull()
+  })
+})
+
+describe('notePosition', () => {
+  it('counts the characters before a click', () => {
+    expect(notePosition('Look', 'Look in 1900')).toBe(4)
+    expect(notePosition('', 'Look in 1900')).toBe(0)
+  })
+
+  it('goes after a space that was clicked after', () => {
+    expect(notePosition('Look ', 'Look in 1900')).toBe(5)
+  })
+
+  it('ignores line breaks that the rendering changed', () => {
+    expect(notePosition('Steps:[ ] Check t', 'Steps:\n[ ] Check the')).toBe(18)
+    expect(notePosition('a\n\nb', 'a\nb')).toBe(3)
+  })
+
+  it('counts code points', () => {
+    expect(notePosition('😀 a', '😀 ab')).toBe(3)
+  })
+
+  it('stops at the end of the text', () => {
+    expect(notePosition('Look in 1900 more', 'Look in 1900')).toBe(12)
   })
 })
 

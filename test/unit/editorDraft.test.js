@@ -102,3 +102,22 @@ describe('discardDraft', () => {
     )
   })
 })
+
+describe('pending draft', () => {
+  it('is saved under its page when the editor is removed', () => {
+    vi.useFakeTimers()
+    const ed = editor(text('Original'))
+    ed.data = text('Unsaved')
+    ed._saveDraftDebounced()
+    ed.appState = {path: {page: 'tasks', pageId: ''}}
+    ed.disconnectedCallback()
+    expect(saveDraft).toHaveBeenCalledWith(
+      'task:T0001:task-note-editor',
+      text('Unsaved'),
+      text('Original')
+    )
+    vi.runAllTimers()
+    expect(saveDraft).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+})
