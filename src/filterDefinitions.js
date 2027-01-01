@@ -181,6 +181,16 @@ export function pillLabel(_, section, rule) {
     : `${section.pillLabel ?? section.label}: ${summary}`
 }
 
+// The label of a section's chip: the section label, and the values of its
+// active rules after a colon
+export function chipLabel(_, section, rules) {
+  if (rules.length === 0) {
+    return section.label
+  }
+  const values = rules.map(rule => ruleSummary(_, section, rule))
+  return `${section.label}: ${values.join(', ')}`
+}
+
 export function findSection(sections, sectionId) {
   return sections.find(section => section.id === sectionId)
 }

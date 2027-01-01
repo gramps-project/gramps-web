@@ -64,12 +64,17 @@ describe('GrampsjsFilters local sections', () => {
     const filters = new GrampsjsFilters()
     filters.appState = {i18n: {lang: 'en', strings: {}}}
     filters.definitions = [status]
+    filters.open = true
     document.body.appendChild(filters)
     await filters.updateComplete
-    expect(filters.shadowRoot.querySelector('#input-goql')).not.toBeNull()
+    expect(
+      filters.shadowRoot.querySelector('[data-section="MatchesQuery:0"]')
+    ).not.toBeNull()
     filters.nogoql = true
     await filters.updateComplete
-    expect(filters.shadowRoot.querySelector('#input-goql')).toBeNull()
+    expect(
+      filters.shadowRoot.querySelector('[data-section="MatchesQuery:0"]')
+    ).toBeNull()
     filters.remove()
   })
 })
