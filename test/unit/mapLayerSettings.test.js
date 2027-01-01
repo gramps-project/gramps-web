@@ -20,6 +20,7 @@ describe('map layer settings', () => {
     saveMapLayerSettings({
       style: 'ohm',
       hiddenOverlays: ['X'],
+      shownMapLayers: ['plugin-map:a/b'],
       overlayOpacity: {M1: 0.4},
       placesMode: 'heatmap',
       heatmapRadius: 1.5,
@@ -28,6 +29,7 @@ describe('map layer settings', () => {
     expect(getMapLayerSettings()).to.deep.equal({
       style: 'ohm',
       hiddenOverlays: ['X'],
+      shownMapLayers: ['plugin-map:a/b'],
       overlayOpacity: {M1: 0.4},
       placesMode: 'heatmap',
       heatmapRadius: 1.5,
@@ -35,7 +37,7 @@ describe('map layer settings', () => {
     })
   })
 
-  it('defaults the opacity map', () => {
+  it('defaults the opacity map and the plugin map layers switched on', () => {
     localStorage.setItem(
       'grampsjs_map_layers',
       JSON.stringify({unknown: {style: 'base', hiddenOverlays: []}})
@@ -43,6 +45,7 @@ describe('map layer settings', () => {
     expect(getMapLayerSettings()).to.deep.equal({
       style: 'base',
       hiddenOverlays: [],
+      shownMapLayers: [],
       overlayOpacity: {},
     })
   })

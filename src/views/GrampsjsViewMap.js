@@ -2,7 +2,7 @@ import {html, css} from 'lit'
 import {keyed} from 'lit/directives/keyed.js'
 import {repeat} from 'lit/directives/repeat.js'
 import '@material/web/button/outlined-button.js'
-import {mdiFilterVariant} from '@mdi/js'
+import {mdiFilterVariant, mdiMapLegend} from '@mdi/js'
 
 import {GrampsjsView} from './GrampsjsView.js'
 import '../components/GrampsjsMap.js'
@@ -53,10 +53,18 @@ import {
 import {heatmapScale, placesDisplayMode} from '../mapHeatmap.js'
 import {personEventsUrl} from '../personEventFilters.js'
 import {PlaceVectorsController} from '../placeVectorsController.ts'
+import {MAP_LAYER_PREFIX, expandViewport, isLayerOutside} from '../mapLayers.js'
+import {getMapLayers, translate} from '../plugins/registry.js'
 
 const EMPTY_ARRAY = []
 const EMPTY_HANDLES = new Set()
 const PERSON_FILTER_LABELS = {ancestors: 'Ancestors'}
+
+// [west, south, east, north] as the [lat, lng] corners of a map:bounds
+const toCorners = ([west, south, east, north]) => [
+  [south, west],
+  [north, east],
+]
 
 const DEFAULT_CENTER = [20, 0]
 const DEFAULT_ZOOM = 2
@@ -115,6 +123,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       _minYear: {type: Number},
       _hiddenOverlaysHandles: {type: Array},
       _overlayOpacity: {type: Object},
+      _pluginLayers: {type: Array},
+      _shownMapLayers: {type: Array},
       _placesMode: {type: String},
       _heatmapRadius: {type: Number},
       _heatmapIntensity: {type: Number},
@@ -139,6 +149,13 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     ]
     this._mapStyle = layerSettings?.style ?? 'base'
     this._overlayOpacity = layerSettings?.overlayOpacity ?? {}
+    // The map layers of plugins, see mapLayers.js, and the handles of those
+    // switched on: unlike the tree's own maps, they are off until then.
+    this._pluginLayers = getMapLayers()
+    this._shownMapLayers = layerSettings?.shownMapLayers ?? []
+    this._handlePluginsChanged = () => {
+      this._pluginLayers = getMapLayers()
+    }
     // Without valid stored settings, the places show as points and the heat
     // map has the default radius and intensity.
     this._placesMode = placesDisplayMode(layerSettings?.placesMode)
@@ -199,6 +216,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     window.addEventListener('map:place-selected', this._boundPlaceSelected)
     window.addEventListener('map:person-selected', this._boundPersonSelected)
     window.addEventListener('map:place-active', this._boundPlaceActive)
+    window.addEventListener('plugins:changed', this._handlePluginsChanged)
   }
 
   disconnectedCallback() {
@@ -206,6 +224,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     window.removeEventListener('map:place-selected', this._boundPlaceSelected)
     window.removeEventListener('map:person-selected', this._boundPersonSelected)
     window.removeEventListener('map:place-active', this._boundPlaceActive)
+    window.removeEventListener('plugins:changed', this._handlePluginsChanged)
   }
 
   _handleExternalPlaceSelected({detail}) {
@@ -353,8 +372,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         @map:wikidata-clicked="${this._handleWikidataClicked}"
         id="map"
         zoom="${zoom}"
-        >${this._renderLayers()} ${this._renderVectorLayers()}
-        ${this._renderWikidataLayer()}
+        >${this._renderPluginLayers()} ${this._renderLayers()}
+        ${this._renderVectorLayers()} ${this._renderWikidataLayer()}
         <grampsjs-map-person-lines-layer
           .events="${this._personRouteEvents}"
           .places="${this._personFilter?.mode === 'self'
@@ -496,6 +515,7 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     saveMapLayerSettings({
       style: this._mapStyle,
       hiddenOverlays: this._hiddenOverlaysHandles,
+      shownMapLayers: this._shownMapLayers,
       overlayOpacity: this._overlayOpacity,
       placesMode: this._placesMode,
       heatmapRadius: this._heatmapRadius,
@@ -538,6 +558,12 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   _handleOverlayToggle(event) {
     const {overlay, visible} = event.detail
+    if (overlay.handle?.startsWith(MAP_LAYER_PREFIX)) {
+      const others = this._shownMapLayers.filter(h => h !== overlay.handle)
+      this._shownMapLayers = visible ? [...others, overlay.handle] : others
+      this._saveLayerSettings()
+      return
+    }
     if (visible) {
       this._hiddenOverlaysHandles = [
         ...this._hiddenOverlaysHandles.filter(
@@ -853,6 +879,35 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     return this._mapEl._map.getZoom()
   }
 
+  _getPluginLayerOpacity(layer) {
+    return this._overlayOpacity[layer.handle] ?? 1
+  }
+
+  // Rendered before the other layers, which keeps external maps below the
+  // tree's own maps and data. A layer far from the map is hidden, so that the
+  // map does not credit it.
+  _renderPluginLayers() {
+    const nearby = expandViewport(this._viewport)
+    return repeat(
+      this._pluginLayers,
+      layer => layer.handle,
+      layer => html`
+        <grampsjs-map-tile-layer
+          handle="${layer.handle}"
+          .url="${layer.url ?? ''}"
+          .loadTile="${layer.loadTile}"
+          .attribution="${layer.attribution}"
+          .bounds="${layer.bounds ? toCorners(layer.bounds) : null}"
+          .minzoom="${layer.minzoom}"
+          .maxzoom="${layer.maxzoom}"
+          .opacity="${this._getPluginLayerOpacity(layer)}"
+          ?hidden="${!this._shownMapLayers.includes(layer.handle) ||
+          isLayerOutside(layer, nearby)}"
+        ></grampsjs-map-tile-layer>
+      `
+    )
+  }
+
   _renderLayers() {
     return html` ${this._dataLayers.map(obj => this._renderMapLayer(obj))} `
   }
@@ -954,6 +1009,21 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         status: l.loading ? this._('Loading...') : '',
       })),
     ]
+    const viewport = this._viewport
+    overlays.push(
+      ...this._pluginLayers
+        .filter(layer => !isLayerOutside(layer, viewport))
+        .map(layer => ({
+          handle: layer.handle,
+          desc: translate(layer.key, layer.title, this.appState?.i18n),
+          visible: this._shownMapLayers.includes(layer.handle),
+          group: 'external',
+          icon: mdiMapLegend,
+          opacity: this._getPluginLayerOpacity(layer),
+          status:
+            this._zoom < layer.minzoom ? this._('Zoom in to see this map') : '',
+        }))
+    )
     if (!this._wikidataEnabled) return overlays
     return [
       ...overlays,

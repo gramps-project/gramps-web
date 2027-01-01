@@ -3,10 +3,12 @@ import {LitElement} from 'lit'
 import {createHash} from 'node:crypto'
 import {
   getCards,
+  getMapLayers,
   getPlugins,
   getViews,
   isValidKey,
   registerCard,
+  registerMapLayer,
   registerPlugin,
   registerView,
   setTranslations,
@@ -85,6 +87,12 @@ function fakeCacheStorage() {
 }
 
 const view = (name, tag, extra = {}) => ({name, tag, title: 'T', ...extra})
+
+const mapLayer = name => ({
+  name,
+  title: 'T',
+  url: 'https://tiles.example.org/{z}/{x}/{y}.png',
+})
 
 describe('plugin keys', () => {
   it.each([
@@ -197,6 +205,25 @@ describe('plugin registry', () => {
     )
   })
 
+  it('registers map layers', () => {
+    registerPlugin('a')
+    registerMapLayer('a', mapLayer('one'))
+    registerMapLayer('a', mapLayer('two'))
+    expect(getMapLayers().map(m => m.handle)).toEqual([
+      'plugin-map:a/one',
+      'plugin-map:a/two',
+    ])
+    expect(() => registerMapLayer('a', mapLayer('one'))).toThrow(
+      /already registered/
+    )
+    expect(() => registerMapLayer('b', mapLayer('one'))).toThrow(
+      /Unknown plugin/
+    )
+    expect(() => registerMapLayer('a', {name: 'x', title: 'X'})).toThrow(
+      /tile URL/
+    )
+  })
+
   it('unregisters only the given plugin', () => {
     registerPlugin('a')
     registerPlugin('b')
@@ -204,9 +231,12 @@ describe('plugin registry', () => {
     registerView('b', view('two', 'b-two'))
     registerCard('a', {name: 'three', tag: 'a-three'})
     registerCard('b', {name: 'four', tag: 'b-four'})
+    registerMapLayer('a', mapLayer('five'))
+    registerMapLayer('b', mapLayer('six'))
     unregisterPlugin('a')
     expect(getViews().map(v => v.name)).toEqual(['two'])
     expect(getCards().map(c => c.name)).toEqual(['four'])
+    expect(getMapLayers().map(m => m.key)).toEqual(['b'])
     expect(getPlugins().map(p => p.key)).toEqual(['b'])
     expect(() => registerPlugin('a')).not.toThrow()
   })
@@ -237,8 +267,10 @@ describe('plugin host', () => {
     host.registerView(view('hello', 'a-hello'))
     host.registerCard({name: 'card', tag: 'a-card'})
     host.registerTranslations({de: {T: 'Titel'}})
+    host.registerMapLayer(mapLayer('map'))
     expect(getViews()[0].key).toBe('a')
     expect(getCards()[0].key).toBe('a')
+    expect(getMapLayers()[0].key).toBe('a')
     expect(translate('a', 'T', {lang: 'de'})).toBe('Titel')
     expect(host.apiVersion).toBe(PLUGIN_API_VERSION)
   })

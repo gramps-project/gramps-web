@@ -153,9 +153,10 @@ export function saveMapViewport(lat, lng, zoom) {
   }
 }
 
-// Map style ('base' or 'ohm'), hidden overlay handles, overlay opacity by
-// handle and the places display (mode, heat map radius and intensity
-// factors) of the map view, per tree.
+// Map style ('base' or 'ohm'), hidden overlay handles, the handles of the
+// plugin map layers switched on, overlay opacity by handle and the places
+// display (mode, heat map radius and intensity factors) of the map view, per
+// tree.
 export function getMapLayerSettings() {
   try {
     const treeId = getTreeId() || 'unknown'
@@ -166,7 +167,7 @@ export function getMapLayerSettings() {
       typeof settings?.style === 'string' &&
       Array.isArray(settings?.hiddenOverlays)
     ) {
-      const {overlayOpacity} = settings
+      const {overlayOpacity, shownMapLayers} = settings
       return {
         ...settings,
         // settings saved before opacity have no overlay opacity
@@ -174,6 +175,8 @@ export function getMapLayerSettings() {
           overlayOpacity && typeof overlayOpacity === 'object'
             ? overlayOpacity
             : {},
+        // settings saved before plugin map layers have none switched on
+        shownMapLayers: Array.isArray(shownMapLayers) ? shownMapLayers : [],
       }
     }
   } catch (_) {
@@ -185,6 +188,7 @@ export function getMapLayerSettings() {
 export function saveMapLayerSettings({
   style,
   hiddenOverlays,
+  shownMapLayers = [],
   overlayOpacity = {},
   placesMode,
   heatmapRadius,
@@ -197,6 +201,7 @@ export function saveMapLayerSettings({
     existing[treeId] = {
       style,
       hiddenOverlays,
+      shownMapLayers,
       overlayOpacity,
       placesMode,
       heatmapRadius,

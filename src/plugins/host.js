@@ -28,6 +28,7 @@ import {pickObject} from './objectPicker.js'
 import {
   registerCard,
   registerChart,
+  registerMapLayer,
   registerObjectSection,
   registerView,
   setTranslations,
@@ -35,7 +36,7 @@ import {
 
 // <major>.<minor>. A minor version only adds to the API, so a plugin written
 // for 1.2 also loads with 1.3; a new major version breaks plugins.
-export const PLUGIN_API_VERSION = '1.1'
+export const PLUGIN_API_VERSION = '1.2'
 
 const API_VERSION_PATTERN = /^(\d+)\.(\d+)$/
 
@@ -86,8 +87,11 @@ export function createHost(key) {
     registerChart: chart => registerChart(key, chart),
     // since 1.1
     registerObjectSection: section => registerObjectSection(key, section),
+    // since 1.2: a raster map for the map view, see mapLayers.js
+    registerMapLayer: layer => registerMapLayer(key, layer),
     // {<lang>: {<string>: <translation>}}, used for the titles of
-    // the plugin's views, charts and sections and for chart settings
+    // the plugin's views, charts, sections and map layers and for chart
+    // settings
     registerTranslations: translations => setTranslations(key, translations),
     // since 1.1: the plugin's configuration for the tree, which owners write
     getTreeConfig: () => getPluginTreeConfig(key),

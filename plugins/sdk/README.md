@@ -1,10 +1,10 @@
 # Gramps Web plugin SDK
 
 > **Experimental.** The plugin API can still change before version 1.0 of
-> this package. Plugin API 1.0 needs Gramps Web 26.12.0 or later, and API 1.1
-> a version later than 26.12.1.
+> this package. Plugin API 1.0 needs Gramps Web 26.12.0 or later, API 1.1
+> 26.12.2 or later, and API 1.2 a version later than 26.12.2.
 
-A Gramps Web plugin adds views, charts, sections of object pages and dashboard cards to Gramps Web. It runs in
+A Gramps Web plugin adds views, charts, sections of object pages, map layers and dashboard cards to Gramps Web. It runs in
 the user's browser with the user's permissions, so it can read and change
 whatever they can.
 
@@ -80,19 +80,20 @@ Next to it, `manifest.json` describes the plugin:
 
 ## `host`
 
-| Member                                     | Description                                                                                                          |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `apiVersion`                               | The plugin API version of this Gramps Web                                                                            |
-| `ready()`                                  | Resolves once the host elements below are defined                                                                    |
-| `registerView({name, tag, title, icon})`   | Adds a view at `/plugin/<key>/<name>`. `title` labels it in menus, `icon` is an SVG path, e.g. from `@mdi/js`        |
-| `registerCard({name, tag})`                | Adds a card at the end of the dashboard                                                                              |
-| `registerChart(chart)`                     | Adds a chart to the family tree page, see [Charts](#charts). Since plugin API 1.1                                    |
-| `registerObjectSection(section)`           | Adds a section to the pages of people, places etc., see [Object sections](#object-sections). Since plugin API 1.1    |
-| `registerTranslations(translations)`       | `{<lang>: {<string>: <translation>}}`, used to translate the titles of views, charts and sections and chart settings |
-| `getTreeConfig()`, `setTreeConfig(config)` | The plugin's configuration for the tree, see [Configuration](#configuration). Since plugin API 1.1                   |
-| `getUserConfig()`, `setUserConfig(config)` | The plugin's configuration for the user, see [Configuration](#configuration). Since plugin API 1.1                   |
-| `getThumbnailUrl(options)`                 | The URL of a thumbnail, for charts, see [Thumbnails](#thumbnails). Since plugin API 1.1                              |
-| `pickObject(options)`                      | Lets the user pick a person, place etc., see [Picking objects](#picking-objects). Since plugin API 1.1               |
+| Member                                     | Description                                                                                                                       |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `apiVersion`                               | The plugin API version of this Gramps Web                                                                                         |
+| `ready()`                                  | Resolves once the host elements below are defined                                                                                 |
+| `registerView({name, tag, title, icon})`   | Adds a view at `/plugin/<key>/<name>`. `title` labels it in menus, `icon` is an SVG path, e.g. from `@mdi/js`                     |
+| `registerCard({name, tag})`                | Adds a card at the end of the dashboard                                                                                           |
+| `registerChart(chart)`                     | Adds a chart to the family tree page, see [Charts](#charts). Since plugin API 1.1                                                 |
+| `registerObjectSection(section)`           | Adds a section to the pages of people, places etc., see [Object sections](#object-sections). Since plugin API 1.1                 |
+| `registerMapLayer(layer)`                  | Adds a raster map to the map view, see [Map layers](#map-layers). Since plugin API 1.2                                            |
+| `registerTranslations(translations)`       | `{<lang>: {<string>: <translation>}}`, used to translate the titles of views, charts, sections and map layers, and chart settings |
+| `getTreeConfig()`, `setTreeConfig(config)` | The plugin's configuration for the tree, see [Configuration](#configuration). Since plugin API 1.1                                |
+| `getUserConfig()`, `setUserConfig(config)` | The plugin's configuration for the user, see [Configuration](#configuration). Since plugin API 1.1                                |
+| `getThumbnailUrl(options)`                 | The URL of a thumbnail, for charts, see [Thumbnails](#thumbnails). Since plugin API 1.1                                           |
+| `pickObject(options)`                      | Lets the user pick a person, place etc., see [Picking objects](#picking-objects). Since plugin API 1.1                            |
 
 Element names must start with `<key>-`. Names are lowercase; view, chart,
 section and card names may contain digits and hyphens. If `register()` throws, everything the
@@ -256,6 +257,46 @@ The element can fire two events:
 | ---------------- | ----------- | ------------------------------------------------------------------------------------------------- |
 | `section:toggle` | `{visible}` | Shows or hides the section with its heading, e.g. when it turns out that there is nothing to show |
 | `section:reload` |             | Loads the object again. Fire it after the section has changed the object                          |
+
+## Map layers
+
+`host.registerMapLayer(layer)` adds a raster map from a tile service, such as
+a historical map, to the map view. It needs `"pluginApi": "1.2"` in the
+manifest. The layer is listed under "External" in the layer switcher wherever
+it covers the map, off until the user switches it on, with an opacity slider.
+
+```js
+host.registerMapLayer({
+  name: 'cadastre',
+  title: 'Cadastre 1830',
+  url: 'https://maps.example.org/export?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=256,256&format=png&f=image',
+  attribution: 'Example State, CC BY 4.0',
+  bounds: [13.5, 46.6, 16.2, 47.9],
+  minzoom: 12,
+})
+```
+
+| Field                | Description                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| `name`               | Lowercase letters, digits and hyphens, unique among the plugin's layers                      |
+| `title`              | The name in the layer switcher, translated with `registerTranslations`                       |
+| `url`                | An http(s) tile URL template with `{z}`, `{x}` and `{y}`, `{quadkey}`, or `{bbox-epsg-3857}` |
+| `loadTile`           | Instead of `url`: a function that returns the image of a tile, see below                     |
+| `attribution`        | Optional plain text shown on the map while the layer is on, such as the provider and licence |
+| `bounds`             | Optional `[west, south, east, north]` in degrees; no tiles are requested outside             |
+| `minzoom`, `maxzoom` | Optional zoom range; above `maxzoom`, 18 by default, the tiles of `maxzoom` are enlarged     |
+
+It throws for a layer without a valid name, title and tile URL or `loadTile`.
+
+The tiles are loaded by the user's browser straight from the service, which
+sees the user's IP address. The service has to serve Web Mercator
+(EPSG:3857) tiles over HTTPS and allow cross-origin requests (CORS).
+
+For a service that has no such tiles, such as one in another coordinate
+system, a layer can draw its tiles itself: `loadTile({z, x, y, signal})`
+returns a promise of the image of the Web Mercator tile `z/x/y` as a `Blob`
+or `ArrayBuffer`, or of `null` for an empty tile. `signal` aborts when the
+tile is no longer needed, and a rejected promise leaves the tile empty.
 
 ## Configuration
 
