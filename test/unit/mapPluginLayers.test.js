@@ -8,6 +8,7 @@ import {
   unregisterPlugin,
 } from '../../src/plugins/registry.js'
 import {GrampsjsViewMap} from '../../src/views/GrampsjsViewMap.js'
+import '../../src/components/GrampsjsMapTileLayer.js'
 
 const XYZ = 'https://tiles.example.org/{z}/{x}/{y}.png'
 const HANDLE = 'plugin-map:maps/cadastre'
@@ -113,14 +114,63 @@ describe('map view plugin layers', () => {
     expect(getMapLayerSettings().shownMapLayers).toEqual([])
   })
 
-  it('says when tiles fail to load or the map is zoomed out too far', () => {
+  it('says when the map is zoomed out too far', () => {
     registerMapLayer('maps', {...CADASTRE, minzoom: 15})
     const view = makeView()
     expect(pluginOverlays(view)[0].status).toBe('Zoom in to see this map')
-    view._handleMapLayerStatus({detail: {handle: HANDLE, failed: true}})
-    expect(pluginOverlays(view)[0].status).toBe('Could not load this map')
-    view._handleMapLayerStatus({detail: {handle: HANDLE, failed: false}})
     view._zoom = 15
     expect(pluginOverlays(view)[0].status).toBe('')
+  })
+})
+
+describe('the tile layer of a plugin map layer', () => {
+  const style = props =>
+    Object.assign(
+      document.createElement('grampsjs-map-tile-layer'),
+      {handle: HANDLE},
+      props
+    ).getTransformStyleContribution(null, {sources: {}, layers: []})
+
+  it('takes its tiles, attribution, area and zoom range', () => {
+    const {sources, layers} = style({
+      url: XYZ,
+      attribution: 'State',
+      bounds: [
+        [46, 13],
+        [48, 16],
+      ],
+      minzoom: 12,
+      maxzoom: 19,
+      hidden: true,
+      opacity: 0.5,
+    })
+    expect(sources[`tile-overlay-${HANDLE}`]).to.deep.equal({
+      type: 'raster',
+      tiles: [XYZ],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: 'State',
+      bounds: [13, 46, 16, 48],
+    })
+    expect(layers).to.deep.equal([
+      {
+        id: `tile-overlay-${HANDLE}`,
+        type: 'raster',
+        source: `tile-overlay-${HANDLE}`,
+        minzoom: 12,
+        layout: {visibility: 'none'},
+        paint: {'raster-opacity': 0.5},
+      },
+    ])
+  })
+
+  it('loads its tiles with loadTile', () => {
+    const {sources} = style({loadTile: async () => null})
+    expect(sources[`tile-overlay-${HANDLE}`]).to.deep.equal({
+      type: 'raster',
+      tiles: ['grampsjs-tiles://plugin-map%3Amaps%2Fcadastre/{z}/{x}/{y}'],
+      tileSize: 256,
+      maxzoom: 18,
+    })
   })
 })

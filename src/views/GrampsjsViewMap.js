@@ -1,6 +1,5 @@
 import {html, css} from 'lit'
 import {keyed} from 'lit/directives/keyed.js'
-import {live} from 'lit/directives/live.js'
 import {repeat} from 'lit/directives/repeat.js'
 import '@material/web/button/outlined-button.js'
 import {mdiFilterVariant, mdiMapLegend} from '@mdi/js'
@@ -23,7 +22,6 @@ import '../components/GrampsjsMapTimeSlider.js'
 import '../components/GrampsjsPlaceBox.js'
 import '../components/GrampsjsPersonBox.js'
 import '../components/GrampsjsMapTileLayer.js'
-import '../components/GrampsjsMapRasterLayer.js'
 import '../components/GrampsjsMapVectorLayer.js'
 import {
   fireEvent,
@@ -61,6 +59,12 @@ import {getMapLayers, translate} from '../plugins/registry.js'
 const EMPTY_ARRAY = []
 const EMPTY_HANDLES = new Set()
 const PERSON_FILTER_LABELS = {ancestors: 'Ancestors'}
+
+// [west, south, east, north] as the [lat, lng] corners of a map:bounds
+const toCorners = ([west, south, east, north]) => [
+  [south, west],
+  [north, east],
+]
 
 const DEFAULT_CENTER = [20, 0]
 const DEFAULT_ZOOM = 2
@@ -121,7 +125,6 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
       _overlayOpacity: {type: Object},
       _pluginLayers: {type: Array},
       _shownMapLayers: {type: Array},
-      _failedMapLayers: {attribute: false},
       _placesMode: {type: String},
       _heatmapRadius: {type: Number},
       _heatmapIntensity: {type: Number},
@@ -150,8 +153,6 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     // switched on: unlike the tree's own maps, they are off until then.
     this._pluginLayers = getMapLayers()
     this._shownMapLayers = layerSettings?.shownMapLayers ?? []
-    // The handles of the plugin map layers whose tiles fail to load
-    this._failedMapLayers = new Set()
     this._handlePluginsChanged = () => {
       this._pluginLayers = getMapLayers()
     }
@@ -367,7 +368,6 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         @map:moveend="${this._handleMoveEnd}"
         @map:overlay-toggle="${this._handleOverlayToggle}"
         @map:overlay-opacity="${this._handleOverlayOpacity}"
-        @map:layer-status="${this._handleMapLayerStatus}"
         @map:marker-clicked="${this._handleMapMarkerClicked}"
         @map:wikidata-clicked="${this._handleWikidataClicked}"
         id="map"
@@ -597,13 +597,6 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
     if (!final) return
     this._overlayOpacity = {...this._overlayOpacity, [overlay.handle]: opacity}
     this._saveLayerSettings()
-  }
-
-  _handleMapLayerStatus({detail: {handle, failed}}) {
-    const failedLayers = new Set(this._failedMapLayers)
-    if (failed) failedLayers.add(handle)
-    else failedLayers.delete(handle)
-    this._failedMapLayers = failedLayers
   }
 
   _handleTimeSliderChange(event) {
@@ -892,28 +885,25 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
 
   // Rendered before the other layers, which keeps external maps below the
   // tree's own maps and data. A layer far from the map is hidden, so that the
-  // map does not credit it. live() because GrampsjsMap sets hidden directly
-  // when a layer is switched.
+  // map does not credit it.
   _renderPluginLayers() {
     const nearby = expandViewport(this._viewport)
     return repeat(
       this._pluginLayers,
       layer => layer.handle,
       layer => html`
-        <grampsjs-map-raster-layer
-          .handle="${layer.handle}"
+        <grampsjs-map-tile-layer
+          handle="${layer.handle}"
           .url="${layer.url ?? ''}"
           .loadTile="${layer.loadTile}"
           .attribution="${layer.attribution}"
-          .bounds="${layer.bounds ?? null}"
+          .bounds="${layer.bounds ? toCorners(layer.bounds) : null}"
           .minzoom="${layer.minzoom}"
           .maxzoom="${layer.maxzoom}"
           .opacity="${this._getPluginLayerOpacity(layer)}"
-          .hidden="${live(
-            !this._shownMapLayers.includes(layer.handle) ||
-              isLayerOutside(layer, nearby)
-          )}"
-        ></grampsjs-map-raster-layer>
+          ?hidden="${!this._shownMapLayers.includes(layer.handle) ||
+          isLayerOutside(layer, nearby)}"
+        ></grampsjs-map-tile-layer>
       `
     )
   }
@@ -1030,7 +1020,8 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
           group: 'external',
           icon: mdiMapLegend,
           opacity: this._getPluginLayerOpacity(layer),
-          status: this._getPluginLayerStatus(layer),
+          status:
+            this._zoom < layer.minzoom ? this._('Zoom in to see this map') : '',
         }))
     )
     if (!this._wikidataEnabled) return overlays
@@ -1045,17 +1036,6 @@ export class GrampsjsViewMap extends GrampsjsStaleDataMixin(GrampsjsView) {
         status: this._wikidataStatus,
       },
     ]
-  }
-
-  // Explains why a plugin map layer that is switched on shows nothing
-  _getPluginLayerStatus(layer) {
-    if (this._failedMapLayers.has(layer.handle)) {
-      return this._('Could not load this map')
-    }
-    if (layer.minzoom !== undefined && this._zoom < layer.minzoom) {
-      return this._('Zoom in to see this map')
-    }
-    return ''
   }
 
   get _wikidataStatus() {

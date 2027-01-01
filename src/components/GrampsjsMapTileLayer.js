@@ -1,16 +1,27 @@
 import {LitElement} from 'lit'
 import {getTileUrl} from '../api.js'
+import {registerTileSource} from '../mapTiles.js'
 
+// A raster map: one of the tree's own, or a plugin's from its tile URL or
+// loadTile function, see mapLayers.js.
 class GrampsjsMapTileLayer extends LitElement {
   static get properties() {
     return {
       handle: {type: String},
       checksum: {type: String},
+      // A plugin's tile URL template instead of the tree's tiles
+      url: {type: String},
+      // A plugin's function that returns the image of a tile, see mapTiles.js
+      loadTile: {attribute: false},
+      // HTML, escaped by the caller
+      attribution: {type: String},
       bounds: {
         type: Array,
         hasChanged: (newVal, oldVal) =>
           JSON.stringify(newVal) !== JSON.stringify(oldVal),
       },
+      minzoom: {type: Number},
+      maxzoom: {type: Number},
       hidden: {type: Boolean},
       opacity: {type: Number},
     }
@@ -20,7 +31,12 @@ class GrampsjsMapTileLayer extends LitElement {
     super()
     this.handle = ''
     this.checksum = ''
+    this.url = ''
+    this.loadTile = undefined
+    this.attribution = ''
     this.bounds = null
+    this.minzoom = undefined
+    this.maxzoom = undefined
     this.hidden = false
     this.opacity = 1
     this._map = null
@@ -54,15 +70,32 @@ class GrampsjsMapTileLayer extends LitElement {
     ]
   }
 
+  get _tileUrl() {
+    if (this.loadTile) return registerTileSource(this.handle, this.loadTile)
+    return this.url || getTileUrl(this.handle, this.checksum)
+  }
+
   get _sourceSpec() {
     const bounds = this._sourceBounds
     return {
       type: 'raster',
-      tiles: [getTileUrl(this.handle, this.checksum)],
+      tiles: [this._tileUrl],
       tileSize: 256,
-      maxzoom: 18,
+      maxzoom: this.maxzoom ?? 18,
+      ...(this.attribution ? {attribution: this.attribution} : {}),
       // Stops MapLibre requesting (and looping on) tiles outside the overlay.
       ...(bounds ? {bounds} : {}),
+    }
+  }
+
+  get _layerSpec() {
+    return {
+      id: this._layerId,
+      type: 'raster',
+      source: this._layerId,
+      ...(this.minzoom !== undefined ? {minzoom: this.minzoom} : {}),
+      layout: {visibility: this.hidden ? 'none' : 'visible'},
+      paint: {'raster-opacity': this.opacity},
     }
   }
 
@@ -99,16 +132,7 @@ class GrampsjsMapTileLayer extends LitElement {
       map.addSource(layerId, this._sourceSpec)
     }
     if (!map.getLayer(layerId)) {
-      map.addLayer(
-        {
-          id: layerId,
-          type: 'raster',
-          source: layerId,
-          layout: {visibility: this.hidden ? 'none' : 'visible'},
-          paint: {'raster-opacity': this.opacity},
-        },
-        this._beforeId(map)
-      )
+      map.addLayer(this._layerSpec, this._beforeId(map))
     }
   }
 
@@ -132,16 +156,7 @@ class GrampsjsMapTileLayer extends LitElement {
         ...next.sources,
         [layerId]: this._sourceSpec,
       },
-      layers: [
-        ...next.layers,
-        {
-          id: layerId,
-          type: 'raster',
-          source: layerId,
-          layout: {visibility: this.hidden ? 'none' : 'visible'},
-          paint: {'raster-opacity': this.opacity},
-        },
-      ],
+      layers: [...next.layers, this._layerSpec],
     }
   }
 

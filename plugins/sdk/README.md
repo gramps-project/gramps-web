@@ -284,21 +284,19 @@ host.registerMapLayer({
 | `loadTile`           | Instead of `url`: a function that returns the image of a tile, see below                     |
 | `attribution`        | Optional plain text shown on the map while the layer is on, such as the provider and licence |
 | `bounds`             | Optional `[west, south, east, north]` in degrees; no tiles are requested outside             |
-| `minzoom`, `maxzoom` | Optional zoom range                                                                          |
+| `minzoom`, `maxzoom` | Optional zoom range; above `maxzoom`, 18 by default, the tiles of `maxzoom` are enlarged     |
 
 It throws for a layer without a valid name, title and tile URL or `loadTile`.
 
 The tiles are loaded by the user's browser straight from the service, which
 sees the user's IP address. The service has to serve Web Mercator
-(EPSG:3857) tiles over HTTPS and allow cross-origin requests (CORS). A layer
-whose tiles fail to load says so in the layer switcher.
+(EPSG:3857) tiles over HTTPS and allow cross-origin requests (CORS).
 
 For a service that has no such tiles, such as one in another coordinate
 system, a layer can draw its tiles itself: `loadTile({z, x, y, signal})`
 returns a promise of the image of the Web Mercator tile `z/x/y` as a `Blob`
 or `ArrayBuffer`, or of `null` for an empty tile. `signal` aborts when the
-tile is no longer needed, and a rejected promise counts as a tile that failed
-to load.
+tile is no longer needed, and a rejected promise leaves the tile empty.
 
 ## Configuration
 
