@@ -601,5 +601,7 @@
     "This will be removed from the list:": "Toto bude odstránené zo zoznamu:",
     "Attributes listed below will be deleted.": "Nižšie uvedené atribúty budú vymazané.",
     "Citations and notes listed below will be unlinked.": "Nižšie uvedené citácie a poznámky budú odpojené.",
-    "Participant": "Účastník"
+    "Participant": "Účastník",
+    "The note could not be loaded.": "Poznámku sa nepodarilo načítať.",
+    "The image could not be loaded.": "Obrázok sa nepodarilo načítať."
 }
